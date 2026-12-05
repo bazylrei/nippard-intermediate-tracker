@@ -23,7 +23,7 @@ const row = (over: Partial<ProgramRow>): ProgramRow => ({
 });
 
 const exercise = (pdeId: string, name: string, position: number, early: number, min: number, max: number) => ({
-  pdeId, exerciseId: pdeId, name, position, repRangeMin: min, repRangeMax: max, earlySetCount: early, lastSetCount: 1,
+  pdeId, exerciseId: pdeId, name, position, setRepRanges: Array.from({ length: early + 1 }, () => [min, max] as [number, number]), lastSetCount: 1,
   earlySetRpeMin: 7, earlySetRpeMax: 8, lastSetRpeMin: null, lastSetRpeMax: null, lastSetTarget: "failure", warmupProtocol: "3-set",
 });
 const program: BuilderProgram = {

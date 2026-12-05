@@ -11,6 +11,11 @@ export function totalSetsForExercise(ex: Exercise): number {
   return ex.earlySetCount + ex.lastSetCount;
 }
 
+/** The rep range for working set `setIndex` (0-based); past the planned sets, the last set's. */
+export function repRangeForSet(ex: Exercise, setIndex: number): [number, number] {
+  return ex.setRepRanges[Math.min(setIndex, ex.setRepRanges.length - 1)] ?? ex.repRange;
+}
+
 export function loggedWorkingSets(sets: SetLog[], exerciseId: string): SetLog[] {
   return sets.filter((s) => s.exerciseId === exerciseId && s.setIndex >= 0);
 }

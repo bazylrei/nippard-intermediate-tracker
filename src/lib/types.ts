@@ -19,7 +19,10 @@ export interface Exercise {
   muscleGroup: MuscleGroup;
   restSeconds: [number, number]; // [min, max]
   warmupProtocol: WarmupProtocol;
+  /** The slot's overall range: the lowest and highest reps across its sets. */
   repRange: [number, number];
+  /** Each working set's rep range, in order; one per set (earlySetCount + lastSetCount). */
+  setRepRanges: [number, number][];
   earlySetRpe: [number, number];
   lastSetTarget: FailureTechnique;
   lastSetRpe?: [number, number]; // only when lastSetTarget === "rpe"
@@ -157,9 +160,9 @@ export interface BuilderExercise {
   exerciseId: string;
   name: string;
   position: number;
-  repRangeMin: number;
-  repRangeMax: number;
-  earlySetCount: number;
+  /** Each working set's rep range, in order; its length is the number of sets. */
+  setRepRanges: [number, number][];
+  /** How many of the final sets use `lastSetTarget`. */
   lastSetCount: number;
   earlySetRpeMin: number;
   earlySetRpeMax: number;

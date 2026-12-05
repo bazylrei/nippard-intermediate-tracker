@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import type { SetLog } from "@/lib/types";
 import type { WeightUnit } from "@/lib/units";
 import type { ExerciseOption } from "@/hooks/useExerciseCatalog";
@@ -38,35 +38,40 @@ export default function ExerciseSetsBlock({
 
   return (
     <section className="glass gloss rounded-2xl p-4" aria-label={name}>
-      {editing && mode === "swap" ? (
-        <div className="mb-2 space-y-1">
+      {editing && mode !== "view" ? (
+        <div className="mb-2 space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted">Replace <span className="text-fg">{name}</span> with…</p>
             <button onClick={() => setMode("view")} aria-label="Cancel" className="text-muted hover:text-fg cursor-pointer"><X size={14} /></button>
           </div>
           <ExercisePicker options={options} selectedId={exerciseId} onPick={(e) => void run(() => onSwap(e.id))} />
-        </div>
-      ) : (
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-display font-semibold text-muted uppercase tracking-wider">{name}</h3>
-          {editing && (
-            <div className="flex items-center gap-0.5 shrink-0 ml-2">
-              {mode === "confirm-remove" ? (
-                <>
-                  <button onClick={() => void run(onRemove)} disabled={busy} className="text-xs font-display font-semibold text-danger hover:opacity-80 transition-opacity disabled:opacity-50 mr-1 cursor-pointer">
-                    {busy ? "…" : "Remove"}
-                  </button>
-                  <button onClick={() => setMode("view")} aria-label="Cancel" className="text-muted hover:text-fg cursor-pointer"><X size={12} /></button>
-                </>
-              ) : (
-                <>
-                  <button onClick={() => setMode("swap")} aria-label={`Change ${name}`} className="text-subtle hover:text-primary transition-colors p-0.5 cursor-pointer"><Pencil size={12} /></button>
-                  <button onClick={() => setMode("confirm-remove")} aria-label={`Remove ${name}`} className="text-subtle hover:text-danger transition-colors p-0.5 cursor-pointer"><Trash2 size={12} /></button>
-                </>
-              )}
+          {mode === "confirm-remove" ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2">
+              <span className="text-xs text-danger">Remove {name} and its sets?</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button onClick={() => void run(onRemove)} disabled={busy} className="text-xs font-display font-semibold text-danger hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer">
+                  {busy ? "…" : "Remove"}
+                </button>
+                <button onClick={() => setMode("swap")} className="text-xs text-muted hover:text-fg cursor-pointer">Keep</button>
+              </div>
             </div>
+          ) : (
+            <button onClick={() => setMode("confirm-remove")} className="text-xs text-danger hover:opacity-80 cursor-pointer">
+              Remove from this workout
+            </button>
           )}
         </div>
+      ) : editing ? (
+        <button
+          onClick={() => setMode("swap")}
+          aria-label={`Change ${name}`}
+          className="w-full flex items-center justify-between mb-2 -mx-1 px-1 rounded-lg text-left hover:bg-elevated transition-colors cursor-pointer"
+        >
+          <span className="text-xs font-display font-semibold text-muted uppercase tracking-wider">{name}</span>
+          <ChevronRight size={14} className="text-subtle shrink-0" />
+        </button>
+      ) : (
+        <h3 className="text-xs font-display font-semibold text-muted uppercase tracking-wider mb-2">{name}</h3>
       )}
 
       <div className="space-y-1">

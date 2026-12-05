@@ -3,60 +3,57 @@
 import { useState } from "react";
 import { X, ChevronDown, Check } from "lucide-react";
 import type { BuilderExercise } from "@/lib/types";
-import { FAILURE_TECHNIQUES, type ExerciseInfo } from "./constants";
+import type { ExerciseInfo, SlotChanges } from "./constants";
+import ExerciseChooser from "./ExerciseChooser";
+import SetRowsEditor from "./SetRowsEditor";
+import RemoveSlotButton from "./RemoveSlotButton";
+import { clampLastSets, parseSetRows, toDrafts } from "./set-rows";
 
 export default function ExerciseEditModal({
   exercise,
   allExercises,
   onSave,
+  onRemove,
   onClose,
 }: {
   exercise: BuilderExercise;
   allExercises: ExerciseInfo[];
-  onSave: (fields: Partial<BuilderExercise>) => Promise<void>;
+  onSave: (changes: SlotChanges) => Promise<void>;
+  /** Removes the slot from its day. */
+  onRemove: () => Promise<void>;
   onClose: () => void;
 }) {
   const [exerciseId, setExerciseId] = useState(exercise.exerciseId);
-  const [search, setSearch] = useState("");
   const [showPicker, setShowPicker] = useState(false);
-  const [repMin, setRepMin] = useState(String(exercise.repRangeMin));
-  const [repMax, setRepMax] = useState(String(exercise.repRangeMax));
-  const [earlySets, setEarlySets] = useState(String(exercise.earlySetCount));
-  const [lastSets, setLastSets] = useState(String(exercise.lastSetCount));
+  const [rows, setRows] = useState(() => toDrafts(exercise.setRepRanges));
+  const [lastSetCount, setLastSetCount] = useState(() => clampLastSets(exercise.lastSetCount, exercise.setRepRanges.length));
   const [lastSetTarget, setLastSetTarget] = useState(exercise.lastSetTarget);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const selectedName = allExercises.find((e) => e.id === exerciseId)?.name ?? exercise.name;
 
-  const filtered = search.trim()
-    ? allExercises.filter((e) => e.name.toLowerCase().includes(search.toLowerCase()))
-    : allExercises;
-
-  const grouped = filtered.reduce<Record<string, ExerciseInfo[]>>((acc, ex) => {
-    if (!acc[ex.muscleGroup]) acc[ex.muscleGroup] = [];
-    acc[ex.muscleGroup].push(ex);
-    return acc;
-  }, {});
-
   async function handleSave() {
+    const parsed = parseSetRows(rows);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      return;
+    }
+    setError(null);
     setSaving(true);
-    await onSave({
-      exerciseId,
-      repRangeMin: parseInt(repMin) || exercise.repRangeMin,
-      repRangeMax: parseInt(repMax) || exercise.repRangeMax,
-      earlySetCount: parseInt(earlySets),
-      lastSetCount: Math.max(1, parseInt(lastSets) || 1),
-      lastSetTarget,
-    });
+    await onSave({ exerciseId, setRepRanges: parsed.ranges, lastSetCount: clampLastSets(lastSetCount, parsed.ranges.length), lastSetTarget });
     setSaving(false);
   }
 
   return (
-    <div className="overlay-backdrop fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 p-4">
-      <div className="overlay-card bg-surface border border-border rounded-2xl w-full max-w-sm p-5 space-y-4 max-h-[90vh] flex flex-col">
+    <div
+      className="overlay-backdrop fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className={`overlay-card bg-surface border border-border rounded-2xl w-full max-w-sm p-5 space-y-4 max-h-[90dvh] flex flex-col ${showPicker ? "h-[min(85dvh,44rem)]" : ""}`}>
         <div className="flex items-center justify-between shrink-0">
           <h2 className="font-semibold text-fg text-sm">Edit Exercise Slot</h2>
-          <button onClick={onClose} className="text-subtle hover:text-fg"><X size={18} /></button>
+          <button onClick={onClose} aria-label="Close" className="text-subtle hover:text-fg"><X size={18} /></button>
         </div>
 
         {/* Exercise picker toggle */}
@@ -72,72 +69,23 @@ export default function ExerciseEditModal({
         </div>
 
         {showPicker ? (
-          <div className="flex flex-col min-h-0 flex-1">
-            <input
-              autoFocus
-              placeholder="Search exercises…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              autoCorrect="off"
-              autoCapitalize="off"
-              className="w-full bg-elevated border border-border rounded-xl px-3 py-2 text-sm text-fg focus:outline-none focus:border-primary mb-2 shrink-0"
-            />
-            <div className="overflow-y-auto flex-1 -mx-1 px-1">
-              {Object.entries(grouped).map(([group, exs]) => (
-                <div key={group}>
-                  <p className="sticky top-0 bg-surface text-xs text-subtle font-semibold uppercase tracking-wide px-1 py-1.5">
-                    {group}
-                  </p>
-                  {exs.map((ex) => (
-                    <button
-                      key={ex.id}
-                      onClick={() => { setExerciseId(ex.id); setShowPicker(false); setSearch(""); }}
-                      className={`w-full text-left px-2 py-2 rounded-lg text-sm transition-colors ${
-                        ex.id === exerciseId ? "bg-primary/10 text-primary" : "text-fg hover:bg-elevated"
-                      }`}
-                    >
-                      {ex.name}
-                    </button>
-                  ))}
-                </div>
-              ))}
-              {filtered.length === 0 && <p className="text-xs text-subtle text-center py-4">No matches.</p>}
-            </div>
-          </div>
+          <ExerciseChooser
+            exercises={allExercises}
+            selectedId={exerciseId}
+            onPick={(id) => { setExerciseId(id); setShowPicker(false); }}
+          />
         ) : (
-          <div className="space-y-4 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: "Rep min",      value: repMin,    set: setRepMin },
-                { label: "Rep max",      value: repMax,    set: setRepMax },
-                { label: "Working sets", value: earlySets, set: setEarlySets },
-                { label: "Last sets",    value: lastSets,  set: setLastSets },
-              ].map(({ label, value, set }) => (
-                <label key={label} className="space-y-1">
-                  <span className="text-xs text-subtle">{label}</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    value={value}
-                    onChange={(e) => set(e.target.value)}
-                    className="w-full bg-elevated border border-border rounded-xl px-3 py-2 text-sm text-fg focus:outline-none focus:border-primary"
-                  />
-                </label>
-              ))}
-            </div>
+          <div className="space-y-4 flex-1 overflow-y-auto overscroll-contain -mx-1 px-1">
+            <SetRowsEditor
+              rows={rows}
+              lastSetCount={lastSetCount}
+              lastSetTarget={lastSetTarget}
+              onRowsChange={(next) => { setRows(next); setError(null); }}
+              onLastSetCountChange={setLastSetCount}
+              onLastSetTargetChange={setLastSetTarget}
+            />
 
-            <label className="block space-y-1">
-              <span className="text-xs text-subtle">Last set technique</span>
-              <select
-                value={lastSetTarget}
-                onChange={(e) => setLastSetTarget(e.target.value)}
-                className="w-full bg-elevated border border-border rounded-xl px-3 py-2 text-sm text-fg focus:outline-none focus:border-primary"
-              >
-                {FAILURE_TECHNIQUES.map((f) => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </select>
-            </label>
+            {error && <p role="alert" className="text-xs text-danger">{error}</p>}
 
             <div className="flex gap-2 pt-1">
               <button
@@ -153,6 +101,10 @@ export default function ExerciseEditModal({
               >
                 {saving ? "Saving…" : <><Check size={15} /> Save</>}
               </button>
+            </div>
+
+            <div className="border-t border-border pt-2">
+              <RemoveSlotButton name={exercise.name} onRemove={onRemove} />
             </div>
           </div>
         )}

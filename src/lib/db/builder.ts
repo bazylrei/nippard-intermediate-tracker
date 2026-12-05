@@ -2,6 +2,7 @@ import { createClient } from "../supabase";
 import type { TablesUpdate } from "../database.types";
 import type { ProgramRow, BuilderProgram, BuilderDay, BuilderExercise } from "../types";
 import { unwrap } from "./result";
+import { setRepRangesFrom, slotSetColumns, type RepRange } from "../set-targets";
 
 /** Distinct users per program, counted server-side (RLS hides other users' sessions from the client). */
 async function getProgramUserCounts(programIds: string[]): Promise<Record<string, number>> {
@@ -98,22 +99,18 @@ export async function updateProgramDayExercise(
   pdeId: string,
   fields: {
     exerciseId?: string;
-    repRangeMin?: number;
-    repRangeMax?: number;
-    earlySetCount?: number;
-    lastSetCount?: number;
+    /** Saved together with `lastSetCount`: each set's rep range. */
+    sets?: { setRepRanges: RepRange[]; lastSetCount: number };
     earlySetRpeMin?: number;
     earlySetRpeMax?: number;
     lastSetTarget?: string;
   }
 ): Promise<void> {
   const sb = createClient();
-  const dbFields: TablesUpdate<"program_day_exercises"> = {};
+  const dbFields: TablesUpdate<"program_day_exercises"> = fields.sets
+    ? slotSetColumns(fields.sets.setRepRanges, fields.sets.lastSetCount)
+    : {};
   if (fields.exerciseId !== undefined) dbFields.exercise_id = fields.exerciseId;
-  if (fields.repRangeMin !== undefined) dbFields.rep_range_min = fields.repRangeMin;
-  if (fields.repRangeMax !== undefined) dbFields.rep_range_max = fields.repRangeMax;
-  if (fields.earlySetCount !== undefined) dbFields.early_set_count = fields.earlySetCount;
-  if (fields.lastSetCount !== undefined) dbFields.last_set_count = fields.lastSetCount;
   if (fields.earlySetRpeMin !== undefined) dbFields.early_set_rpe_min = fields.earlySetRpeMin;
   if (fields.earlySetRpeMax !== undefined) dbFields.early_set_rpe_max = fields.earlySetRpeMax;
   if (fields.lastSetTarget !== undefined) dbFields.last_set_target = fields.lastSetTarget;
@@ -132,6 +129,7 @@ type RawPDE = {
   last_set_rpe_min: number | null;
   last_set_rpe_max: number | null;
   last_set_target: string;
+  set_targets: unknown;
   exercises: { id: string; name: string; warmup_protocol: string };
 };
 
@@ -152,7 +150,7 @@ export const BUILDER_DAY_SELECT = `
   id, week, day_index, day_type,
   program_day_exercises(
     id, position, rep_range_min, rep_range_max, early_set_count, last_set_count,
-    early_set_rpe_min, early_set_rpe_max, last_set_rpe_min, last_set_rpe_max, last_set_target,
+    early_set_rpe_min, early_set_rpe_max, last_set_rpe_min, last_set_rpe_max, last_set_target, set_targets,
     exercises!program_day_exercises_exercise_id_fkey(id, name, warmup_protocol)
   )
 ` as const;
@@ -170,9 +168,7 @@ export function mapRawDay(day: RawDay): BuilderDay {
         exerciseId: pde.exercises.id,
         name: pde.exercises.name,
         position: pde.position,
-        repRangeMin: pde.rep_range_min,
-        repRangeMax: pde.rep_range_max,
-        earlySetCount: pde.early_set_count,
+        setRepRanges: setRepRangesFrom(pde.set_targets, [pde.rep_range_min, pde.rep_range_max], pde.early_set_count + pde.last_set_count),
         lastSetCount: pde.last_set_count,
         earlySetRpeMin: pde.early_set_rpe_min,
         earlySetRpeMax: pde.early_set_rpe_max,
@@ -261,9 +257,7 @@ export async function addExerciseToDay(
     exerciseId,
     name: exerciseName,
     position: r.position,
-    repRangeMin: r.rep_range_min,
-    repRangeMax: r.rep_range_max,
-    earlySetCount: r.early_set_count,
+    setRepRanges: setRepRangesFrom(null, [r.rep_range_min, r.rep_range_max], r.early_set_count + r.last_set_count),
     lastSetCount: r.last_set_count,
     earlySetRpeMin: r.early_set_rpe_min,
     earlySetRpeMax: r.early_set_rpe_max,

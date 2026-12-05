@@ -16,7 +16,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => db);
 
-const ex = { id: "bench", name: "Bench", repRange: [6, 8] };
+const ex = { id: "bench", name: "Bench", repRange: [6, 8], setRepRanges: [[6, 8]] };
 const day = (dayType: string) => ({ dayType, exercises: [ex] });
 const program = [
   { week: 1, days: [day("upper-a"), day("lower-a"), day("push")] },

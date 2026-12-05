@@ -135,6 +135,7 @@ export type Database = {
           program_day_id: string
           rep_range_max: number
           rep_range_min: number
+          set_targets: Json | null
         }
         Insert: {
           alternate_1_exercise_id?: string | null
@@ -152,6 +153,7 @@ export type Database = {
           program_day_id: string
           rep_range_max: number
           rep_range_min: number
+          set_targets?: Json | null
         }
         Update: {
           alternate_1_exercise_id?: string | null
@@ -169,6 +171,7 @@ export type Database = {
           program_day_id?: string
           rep_range_max?: number
           rep_range_min?: number
+          set_targets?: Json | null
         }
         Relationships: [
           {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { dayLabel } from "@/lib/day-types";
 import type { Exercise } from "@/lib/types";
 import { Play } from "lucide-react";
+import { setsSummary } from "@/lib/set-targets";
 
 interface Props {
   week: number;
@@ -54,7 +55,7 @@ export default function WorkoutOverview({ week, dayType, exercises, onBegin, err
                 <div className="flex-1 min-w-0">
                   <p className="font-display font-semibold text-fg truncate">{ex.name}</p>
                   <p className="text-xs text-muted">
-                    {ex.earlySetCount + ex.lastSetCount} sets · {ex.repRange[0]}–{ex.repRange[1]} reps
+                    {setsSummary(ex.setRepRanges)}
                   </p>
                 </div>
                 <span className="text-xs text-subtle capitalize shrink-0">{ex.muscleGroup}</span>

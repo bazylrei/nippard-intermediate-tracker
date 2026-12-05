@@ -17,3 +17,11 @@ export const WARMUP_PROTOCOLS = [
 ];
 
 export const PROGRAM_CATEGORIES = ["Strength", "Hypertrophy", "Powerlifting", "Conditioning", "Other"];
+
+/** What the slot editor saves. */
+export interface SlotChanges {
+  exerciseId: string;
+  setRepRanges: [number, number][];
+  lastSetCount: number;
+  lastSetTarget: string;
+}

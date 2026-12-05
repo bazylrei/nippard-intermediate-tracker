@@ -7,7 +7,7 @@ vi.mock("@/context/ProgramContext", () => ({ useProgramContext: () => ({ failure
 import SetLogger from "@/components/SetLogger";
 
 const dumbbellPress = {
-  id: "db-press", name: "DB Press", repRange: [8, 12], earlySetRpe: [7, 8], lastSetTarget: "failure",
+  id: "db-press", name: "DB Press", repRange: [8, 12], setRepRanges: [[8, 12], [8, 12], [8, 12]], earlySetRpe: [7, 8], lastSetTarget: "failure",
   isBodyweight: false, weightPerSide: true,
 } as unknown as Exercise;
 

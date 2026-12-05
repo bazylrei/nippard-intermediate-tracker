@@ -10,6 +10,7 @@ import PreviousPerformance from "./workout/PreviousPerformance";
 import OverloadTip from "./workout/OverloadTip";
 import { overloadTip } from "@/lib/progression";
 import { kgToDisplay, displayToKg } from "@/lib/units";
+import { repRangeForSet } from "@/lib/workout-helpers";
 
 interface Props {
   exercise: Exercise;
@@ -66,7 +67,8 @@ export default function SetLogger({ exercise, setIndex, isLastSet, previousSets,
   }, [previousSets, setIndex, unit]);
 
   const prevSet = previousSets[setIndex] ?? previousSets[previousSets.length - 1];
-  const tip = editing ? null : overloadTip(prevSet, exercise.repRange, unit);
+  const repRange = repRangeForSet(exercise, setIndex);
+  const tip = editing ? null : overloadTip(prevSet, repRange, unit);
   const { weightPerSide, isBodyweight } = exercise;
   const { failureTechniques } = useProgramContext();
   const targetRpe = isLastSet ? exercise.lastSetRpe : exercise.earlySetRpe;
@@ -125,7 +127,7 @@ export default function SetLogger({ exercise, setIndex, isLastSet, previousSets,
       {tip && (
         <OverloadTip
           tip={tip}
-          topOfRange={exercise.repRange[1]}
+          topOfRange={repRange[1]}
           unit={unit}
           weightPerSide={weightPerSide}
           applied={parseFloat(form.weight) === tip.suggestedWeight}
@@ -192,7 +194,7 @@ export default function SetLogger({ exercise, setIndex, isLastSet, previousSets,
           </div>
           <div>
             <label className="block text-xs text-muted mb-1.5">
-              Reps ({exercise.repRange[0]}–{exercise.repRange[1]})
+              Reps ({repRange[0]}–{repRange[1]})
             </label>
             <input
               type="number"

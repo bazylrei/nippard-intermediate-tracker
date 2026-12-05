@@ -2,6 +2,7 @@
 
 import type { Exercise } from "@/lib/types";
 import { X, CheckCircle2 } from "lucide-react";
+import { setsSummary } from "@/lib/set-targets";
 
 interface Props {
   exercises: Exercise[];
@@ -43,7 +44,7 @@ export default function ExerciseListOverlay({ exercises, currentIndex, isDone, o
                     <p className={`font-display font-semibold truncate ${isCurrent ? "text-fg" : exDone ? "text-muted" : "text-fg"}`}>
                       {ex.name}
                     </p>
-                    <p className="text-xs text-muted">{ex.earlySetCount + ex.lastSetCount} sets · {ex.repRange[0]}–{ex.repRange[1]} reps</p>
+                    <p className="text-xs text-muted">{setsSummary(ex.setRepRanges)}</p>
                   </div>
                   {exDone && <span className="text-xs text-accent shrink-0">Done</span>}
                   {isCurrent && !exDone && <span className="text-xs text-primary shrink-0">Now</span>}
