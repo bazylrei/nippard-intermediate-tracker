@@ -33,13 +33,13 @@ vi.mock("@/context/RestTimerContext", () => ({ useRestTimer: () => rest }));
 
 /** An alternate is an exercise of its own, with the slot's sets and reps. */
 const alternate = (id: string, name: string, warmupProtocol: string) => ({
-  id, name, alternates: [], muscleGroup: "chest", restSeconds: [60, 90], warmupProtocol, repRange: [6, 10], earlySetRpe: [7, 8],
+  id, name, alternates: [], muscleGroup: "chest", restSeconds: [60, 90], warmupProtocol, repRange: [6, 10], setRepRanges: [[6, 10], [6, 10]], earlySetRpe: [7, 8],
   lastSetTarget: "failure", earlySetCount: 1, lastSetCount: 1, formNote: "", isBodyweight: false, weightPerSide: false,
 }) as unknown as Exercise;
 const exercise = (id: string, name: string, warmupProtocol = "none"): Exercise => ({
   id, name, alternates: [alternate(`${id}-db`, `${name} (DB)`, warmupProtocol), alternate(`${id}-machine`, `${name} (Machine)`, warmupProtocol)],
   muscleGroup: "chest", restSeconds: [60, 90],
-  warmupProtocol, repRange: [6, 10], earlySetRpe: [7, 8], lastSetTarget: "failure",
+  warmupProtocol, repRange: [6, 10], setRepRanges: [[6, 10], [6, 10]], earlySetRpe: [7, 8], lastSetTarget: "failure",
   earlySetCount: 1, lastSetCount: 1, formNote: "", isBodyweight: false, weightPerSide: false,
 }) as Exercise;
 

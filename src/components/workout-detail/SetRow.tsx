@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import type { SetLog } from "@/lib/types";
 import { kgToDisplay, displayToKg, type WeightUnit } from "@/lib/units";
 
@@ -41,50 +41,52 @@ export default function SetRow({ set, number, editing, unit, onSave, onDelete }:
     void run(() => onSave(displayToKg(w, unit), r));
   }
 
-  if (editing && mode === "edit") return (
-    <div className="flex items-center gap-2 bg-elevated border border-border rounded-xl px-3 py-2">
-      <input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} step="any" min="0" aria-label={`Weight (${unit})`} className={`w-20 ${inputClass}`} />
-      <span className="text-muted text-xs">{unit} ×</span>
-      <input type="number" value={reps} onChange={(e) => setReps(e.target.value)} min="1" aria-label="Reps" className={`w-16 ${inputClass}`} />
-      <span className="text-muted text-xs flex-1">reps</span>
-      <button onClick={save} disabled={busy} aria-label="Save set" className="text-accent hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer"><Check size={16} /></button>
-      <button onClick={() => setMode("view")} aria-label="Cancel" className="text-muted hover:text-fg transition-colors cursor-pointer"><X size={16} /></button>
+  const summary = (
+    <div className="flex items-center gap-2">
+      <span className="text-xs px-1.5 py-0.5 rounded-md font-display font-semibold bg-elevated text-muted">{number}</span>
+      <span className="text-sm text-fg font-medium">{label}</span>
+      {set.rpe != null && <span className="text-xs text-subtle">@ RPE {set.rpe}</span>}
     </div>
   );
 
-  if (editing && mode === "confirm-delete") return (
-    <div className="flex items-center justify-between px-1 py-1">
-      <span className="text-xs text-muted">{label}</span>
-      <div className="flex items-center gap-2 shrink-0">
-        <button onClick={() => void run(onDelete)} disabled={busy} className="text-xs font-display font-semibold text-danger hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer">
-          {busy ? "…" : "Delete"}
-        </button>
-        <button onClick={() => setMode("view")} aria-label="Cancel" className="text-muted hover:text-fg cursor-pointer"><X size={14} /></button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="flex items-center justify-between px-1 py-1">
+  if (editing && mode !== "view") return (
+    <div className="bg-elevated border border-border rounded-xl px-3 py-2 space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-xs px-1.5 py-0.5 rounded-md font-display font-semibold bg-elevated text-muted">{number}</span>
-        <span className="text-sm text-fg font-medium">{label}</span>
-        {set.rpe != null && <span className="text-xs text-subtle">@ RPE {set.rpe}</span>}
+        <input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} step="any" min="0" aria-label={`Weight (${unit})`} className={`w-20 ${inputClass}`} />
+        <span className="text-muted text-xs">{unit} ×</span>
+        <input type="number" value={reps} onChange={(e) => setReps(e.target.value)} min="1" aria-label="Reps" className={`w-16 ${inputClass}`} />
+        <span className="text-muted text-xs flex-1">reps</span>
+        <button onClick={save} disabled={busy} aria-label="Save set" className="text-accent hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer"><Check size={16} /></button>
+        <button onClick={() => setMode("view")} aria-label="Cancel" className="text-muted hover:text-fg transition-colors cursor-pointer"><X size={16} /></button>
       </div>
-      {editing && (
-        <div className="flex items-center gap-0.5">
-          <button
-            onClick={() => { setWeight(String(kgToDisplay(set.weight, unit))); setReps(String(set.reps)); setMode("edit"); }}
-            aria-label={`Edit set ${number}`}
-            className="text-subtle hover:text-primary transition-colors p-1 cursor-pointer"
-          >
-            <Pencil size={13} />
-          </button>
-          <button onClick={() => setMode("confirm-delete")} aria-label={`Delete set ${number}`} className="text-subtle hover:text-danger transition-colors p-1 cursor-pointer">
-            <Trash2 size={13} />
-          </button>
+      {mode === "confirm-delete" ? (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-danger">Delete this set?</span>
+          <div className="flex items-center gap-3">
+            <button onClick={() => void run(onDelete)} disabled={busy} className="text-xs font-display font-semibold text-danger hover:opacity-80 transition-opacity disabled:opacity-50 cursor-pointer">
+              {busy ? "…" : "Delete"}
+            </button>
+            <button onClick={() => setMode("edit")} className="text-xs text-muted hover:text-fg cursor-pointer">Keep</button>
+          </div>
         </div>
+      ) : (
+        <button onClick={() => setMode("confirm-delete")} className="text-xs text-danger hover:opacity-80 cursor-pointer">
+          Delete set
+        </button>
       )}
     </div>
   );
+
+  if (editing) return (
+    <button
+      onClick={() => { setWeight(String(kgToDisplay(set.weight, unit))); setReps(String(set.reps)); setMode("edit"); }}
+      aria-label={`Edit set ${number}`}
+      className="w-full flex items-center justify-between px-1 py-1 rounded-lg text-left hover:bg-elevated transition-colors cursor-pointer"
+    >
+      {summary}
+      <ChevronRight size={14} className="text-subtle shrink-0" />
+    </button>
+  );
+
+  return <div className="flex items-center justify-between px-1 py-1">{summary}</div>;
 }

@@ -5,7 +5,7 @@
 import type { Exercise, WarmupProtocol } from "../src/lib/types";
 
 /** An exercise as written here: its alternates are just names, which scripts/seed-program.ts turns into exercises. */
-type StaticExercise = Omit<Exercise, "alternates"> & { alternates: [string, string] };
+type StaticExercise = Omit<Exercise, "alternates" | "setRepRanges"> & { alternates: [string, string] };
 type StaticDay = { dayType: string; exercises: StaticExercise[] };
 type StaticWeek = { week: number; days: StaticDay[] };
 

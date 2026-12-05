@@ -12,6 +12,7 @@ const baseExercise: Exercise = {
   restSeconds: [120, 180],
   warmupProtocol: "3-set",
   repRange: [6, 10],
+  setRepRanges: [[6, 10], [6, 10], [6, 10], [6, 10]],
   earlySetRpe: [7, 8],
   lastSetTarget: "failure",
   earlySetCount: 3,

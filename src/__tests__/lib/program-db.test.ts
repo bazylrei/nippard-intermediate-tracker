@@ -73,6 +73,34 @@ describe("loadFullProgram", () => {
   });
 });
 
+describe("loadFullProgram — per-set rep ranges", () => {
+  const setsOf = async (over: Record<string, unknown>) => {
+    const { client } = fakeClient({ ...slotRow, ...over });
+    const loaded = await loadFullProgram(client, "user-1");
+    return loaded!.program[0].days[0].exercises[0];
+  };
+
+  it("asks for the slot's per-set ranges", async () => {
+    const { client, selected } = fakeClient();
+    await loadFullProgram(client, "user-1");
+    expect(selected.user_preferences).toContain("set_targets");
+  });
+
+  it("gives every set the slot's range when none are stored", async () => {
+    expect((await setsOf({ set_targets: null })).setRepRanges).toEqual([[6, 10], [6, 10], [6, 10]]);
+  });
+
+  it("uses each set's own stored range, for the exercise and its alternates", async () => {
+    const bench = await setsOf({ set_targets: [{ min: 5, max: 6 }, { min: 6, max: 8 }, { min: 10, max: 12 }] });
+    expect(bench.setRepRanges).toEqual([[5, 6], [6, 8], [10, 12]]);
+    expect(bench.alternates[0].setRepRanges).toEqual([[5, 6], [6, 8], [10, 12]]);
+  });
+
+  it("ignores stored ranges that don't match the number of sets", async () => {
+    expect((await setsOf({ set_targets: [{ min: 5, max: 6 }] })).setRepRanges).toEqual([[6, 10], [6, 10], [6, 10]]);
+  });
+});
+
 describe("loadFullProgram — the program followed", () => {
   it("reads the user's own followed program, through the named relationship, in the same query as their preferences", async () => {
     const { client, selected, filters } = fakeClient();

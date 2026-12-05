@@ -18,7 +18,7 @@ import ProgramEditModal from "@/components/builder/ProgramEditModal";
 import EditorSkeleton from "@/components/builder/EditorSkeleton";
 import AddWeekButton from "@/components/builder/AddWeekButton";
 import OverlayPresence from "@/components/widgets/OverlayPresence";
-import type { ExerciseInfo } from "@/components/builder/constants";
+import type { ExerciseInfo, SlotChanges } from "@/components/builder/constants";
 import SaveErrorAlert from "@/components/widgets/SaveErrorAlert";
 import { useSaveError } from "@/hooks/useSaveError";
 import { lastWeek, nextDayIndex } from "@/lib/program-structure";
@@ -49,7 +49,7 @@ function ProgramEditorPage() {
   const [addingDayToWeek, setAddingDayToWeek] = useState<number | null>(null);
   const [addingExerciseToDayId, setAddingExerciseToDayId] = useState<string | null>(null);
 
-  // Inline confirmations — key format: "week:N", "day:pdId", "ex:pdeId"
+  // Inline confirmations — key format: "week:N", "day:pdId"
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [duplicatingWeek, setDuplicatingWeek] = useState<number | null>(null);
@@ -163,30 +163,24 @@ function ProgramEditorPage() {
 
   // ── Exercise actions ─────────────────────────────────────────────────────────
 
-  async function handleSaveExercise(pdeId: string, fields: Partial<BuilderExercise>) {
+  async function handleSaveExercise(pdeId: string, changes: SlotChanges) {
+    const { exerciseId, setRepRanges, lastSetCount, lastSetTarget } = changes;
     const ok = await attempt(() => updateProgramDayExercise(pdeId, {
-      exerciseId: fields.exerciseId,
-      repRangeMin: fields.repRangeMin,
-      repRangeMax: fields.repRangeMax,
-      earlySetCount: fields.earlySetCount,
-      lastSetCount: fields.lastSetCount,
-      earlySetRpeMin: fields.earlySetRpeMin,
-      earlySetRpeMax: fields.earlySetRpeMax,
-      lastSetTarget: fields.lastSetTarget,
+      exerciseId,
+      sets: { setRepRanges, lastSetCount },
+      lastSetTarget,
     }), "Couldn't save the exercise. Try again.");
     if (!ok) return;
-    const resolvedFields = { ...fields };
-    if (fields.exerciseId) {
-      const found = allExercises.find((e) => e.id === fields.exerciseId);
-      if (found) resolvedFields.name = found.name;
-    }
+    const name = allExercises.find((e) => e.id === exerciseId)?.name;
     setProgram((p) => {
       if (!p) return p;
       return {
         ...p,
         days: p.days.map((day) => ({
           ...day,
-          exercises: day.exercises.map((ex) => ex.pdeId === pdeId ? { ...ex, ...resolvedFields } : ex),
+          exercises: day.exercises.map((ex) => ex.pdeId === pdeId
+            ? { ...ex, exerciseId, setRepRanges, lastSetCount, lastSetTarget, name: name ?? ex.name }
+            : ex),
         })),
       };
     });
@@ -213,16 +207,15 @@ function ProgramEditorPage() {
     setEditingExercise(newEx);
   }
 
-  async function handleDeleteExercise(pdeId: string) {
-    setDeletingKey(`ex:${pdeId}`);
-    const ok = await attempt(() => deleteProgramDayExercise(pdeId), "Couldn't delete the exercise. Try again.");
-    setDeletingKey(null);
-    setConfirmDelete(null);
+  /** From the slot editor: closes it once the slot is gone; on failure it stays open, with the error shown. */
+  async function handleRemoveExercise(pdeId: string) {
+    const ok = await attempt(() => deleteProgramDayExercise(pdeId), "Couldn't remove the exercise. Try again.");
     if (!ok) return;
     setProgram((p) => {
       if (!p) return p;
       return { ...p, days: p.days.map((d) => ({ ...d, exercises: d.exercises.filter((ex) => ex.pdeId !== pdeId) })) };
     });
+    setEditingExercise(null);
   }
 
   // ── Render ───────────────────────────────────────────────────────────────────
@@ -273,7 +266,6 @@ function ProgramEditorPage() {
             onCancelDelete={() => setConfirmDelete(null)}
             onDeleteWeek={() => handleDeleteWeek(week)}
             onDeleteDay={handleDeleteDay}
-            onDeleteExercise={handleDeleteExercise}
             onDuplicate={() => handleDuplicateWeek(week)}
             onEditExercise={setEditingExercise}
             onAddExercise={setAddingExerciseToDayId}
@@ -292,7 +284,8 @@ function ProgramEditorPage() {
           <ExerciseEditModal
             exercise={editingExercise}
             allExercises={allExercises}
-            onSave={(fields) => handleSaveExercise(editingExercise.pdeId, fields)}
+            onSave={(changes) => handleSaveExercise(editingExercise.pdeId, changes)}
+            onRemove={() => handleRemoveExercise(editingExercise.pdeId)}
             onClose={() => setEditingExercise(null)}
           />
         )}

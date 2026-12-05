@@ -1,9 +1,10 @@
 "use client";
 
 import type { BuilderDay, BuilderExercise } from "@/lib/types";
-import { ChevronDown, ChevronRight, Pencil, X, Plus, Copy, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Plus, Copy, Trash2 } from "lucide-react";
 import { FAILURE_TECHNIQUES, WARMUP_PROTOCOLS } from "./constants";
 import { dayLabel } from "@/lib/day-types";
+import { setsSummary } from "@/lib/set-targets";
 
 interface Props {
   week: number;
@@ -19,7 +20,6 @@ interface Props {
   onCancelDelete: () => void;
   onDeleteWeek: () => void;
   onDeleteDay: (pdId: string) => void;
-  onDeleteExercise: (pdeId: string) => void;
   onDuplicate: () => void;
   onEditExercise: (ex: BuilderExercise) => void;
   onAddExercise: (pdId: string) => void;
@@ -28,7 +28,7 @@ interface Props {
 
 export default function WeekCard({
   week, days: daysInWeek, expanded, isOwner, confirmDelete, deletingKey, duplicatingWeek, duplicateTargetWeek,
-  onToggle, onAskDelete, onCancelDelete, onDeleteWeek, onDeleteDay, onDeleteExercise,
+  onToggle, onAskDelete, onCancelDelete, onDeleteWeek, onDeleteDay,
   onDuplicate, onEditExercise, onAddExercise, onAddDay,
 }: Props) {
   const weekKey = `week:${week}`;
@@ -140,55 +140,33 @@ export default function WeekCard({
                   )}
                 </div>
 
-                {/* Exercises */}
+                {/* Exercises: tap one to edit it (removing it is in the editor) */}
                 {day.exercises.map((ex) => {
-                  const exKey = `ex:${ex.pdeId}`;
-                  const isConfirmingEx = confirmDelete === exKey;
-                  return (
-                    <div key={ex.pdeId} className="flex items-center gap-3 px-4 py-2.5 hover:bg-elevated/40 transition-colors">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-fg font-medium truncate">{ex.name}</p>
-                        <p className="text-xs text-subtle mt-0.5">
-                          {ex.earlySetCount + ex.lastSetCount} sets · {ex.repRangeMin}–{ex.repRangeMax} reps
-                          {" · "}
-                          {WARMUP_PROTOCOLS.find((w) => w.value === ex.warmupProtocol)?.label ?? ex.warmupProtocol} warmup
-                          {" · "}
-                          {FAILURE_TECHNIQUES.find((f) => f.value === ex.lastSetTarget)?.label ?? ex.lastSetTarget}
-                        </p>
-                      </div>
-
-                      {isOwner && (
-                        isConfirmingEx ? (
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              onClick={() => onDeleteExercise(ex.pdeId)}
-                              disabled={deletingKey === exKey}
-                              className="text-xs font-medium text-danger hover:text-danger disabled:opacity-50"
-                            >
-                              {deletingKey === exKey ? "…" : "Delete"}
-                            </button>
-                            <button onClick={() => onCancelDelete()} className="text-subtle hover:text-muted">
-                              <X size={13} />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              onClick={() => onEditExercise(ex)}
-                              className="text-subtle hover:text-primary transition-colors p-1 rounded-lg"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              onClick={() => onAskDelete(exKey)}
-                              className="text-subtle hover:text-danger transition-colors p-1"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        )
-                      )}
+                  const summary = (
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-fg font-medium truncate">{ex.name}</p>
+                      <p className="text-xs text-subtle mt-0.5">
+                        {setsSummary(ex.setRepRanges)}
+                        {" · "}
+                        {WARMUP_PROTOCOLS.find((w) => w.value === ex.warmupProtocol)?.label ?? ex.warmupProtocol} warmup
+                        {" · "}
+                        {FAILURE_TECHNIQUES.find((f) => f.value === ex.lastSetTarget)?.label ?? ex.lastSetTarget}
+                      </p>
                     </div>
+                  );
+                  return isOwner ? (
+                    <button
+                      key={ex.pdeId}
+                      type="button"
+                      onClick={() => onEditExercise(ex)}
+                      aria-label={`Edit ${ex.name}`}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-elevated/40 transition-colors cursor-pointer"
+                    >
+                      {summary}
+                      <ChevronRight size={15} className="text-subtle shrink-0" />
+                    </button>
+                  ) : (
+                    <div key={ex.pdeId} className="flex items-center gap-3 px-4 py-2.5">{summary}</div>
                   );
                 })}
 

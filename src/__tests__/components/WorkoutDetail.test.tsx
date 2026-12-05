@@ -121,6 +121,37 @@ describe("WorkoutDetail — editing", () => {
     expect(await screen.findByRole("region", { name: "Dips" })).toBeInTheDocument();
   });
 
+  it("edits a set by tapping it, with no separate edit and delete icons", async () => {
+    await renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /Edit/ }));
+    expect(screen.queryByLabelText("Delete set 1")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit set 1" })).toHaveTextContent("100kg × 8 reps");
+  });
+
+  it("deletes a set from its editor, after confirming", async () => {
+    db.deleteSetLog.mockResolvedValue(undefined);
+    await renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /Edit/ }));
+    fireEvent.click(screen.getByLabelText("Edit set 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete set" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(db.deleteSetLog).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete set" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(db.deleteSetLog).toHaveBeenCalledWith("a"));
+    await waitFor(() => expect(screen.queryByText("100kg × 8 reps")).toBeNull());
+  });
+
+  it("removes an exercise from its change panel, after confirming", async () => {
+    db.deleteExerciseSetsFromSession.mockResolvedValue(undefined);
+    await renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: /Edit/ }));
+    fireEvent.click(screen.getByLabelText("Change Bench Press"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove from this workout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(db.deleteExerciseSetsFromSession).toHaveBeenCalledWith("sess-1", "bench"));
+  });
+
   it("deletes the workout after confirmation, then exits", async () => {
     const onExit = await renderDetail();
     fireEvent.click(screen.getByRole("button", { name: /Edit/ }));

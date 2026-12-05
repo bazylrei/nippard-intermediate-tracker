@@ -1,5 +1,6 @@
 import { dayLabel } from "@/lib/day-types";
 import type { BuilderDay } from "@/lib/types";
+import { setsSummary } from "@/lib/set-targets";
 
 /** One day of a program, read-only: its exercises with sets and reps. */
 export default function DayPreviewCard({ day }: { day: BuilderDay }) {
@@ -23,7 +24,7 @@ export default function DayPreviewCard({ day }: { day: BuilderDay }) {
             <li key={ex.pdeId} className="flex items-baseline gap-3 text-sm">
               <span className="flex-1 min-w-0 text-fg truncate">{ex.name}</span>
               <span className="text-xs text-muted shrink-0">
-                {ex.earlySetCount + ex.lastSetCount} sets · {ex.repRangeMin}–{ex.repRangeMax} reps
+                {setsSummary(ex.setRepRanges)}
               </span>
             </li>
           ))}

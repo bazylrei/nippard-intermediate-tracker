@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { Exercise, ExerciseRecord, SetLog } from "@/lib/types";
-import { totalSetsForExercise } from "@/lib/workout-helpers";
+import { repRangeForSet, totalSetsForExercise } from "@/lib/workout-helpers";
 import SetLogger from "@/components/SetLogger";
 import SetCarousel from "./SetCarousel";
 import LoggedSetCard from "./LoggedSetCard";
@@ -70,7 +70,7 @@ export default function ExerciseSetCarousel({ exercise, currentSetIndex, warmup,
     return (
       <UpcomingSetCard
         setNumber={index + 1}
-        repRange={exercise.repRange}
+        repRange={repRangeForSet(exercise, index)}
         targetRpe={isLastSet ? exercise.lastSetRpe : exercise.earlySetRpe}
       />
     );

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Exercise, WeekSchedule, WorkoutDay } from "./types";
+import { setRepRangesFrom } from "./set-targets";
 
 /** Columns read for a slot's exercise and for each of its alternates. */
 const EXERCISE_COLUMNS =
@@ -33,6 +34,7 @@ type ProgramDayExerciseRow = {
   last_set_rpe_min: number | null;
   last_set_rpe_max: number | null;
   last_set_target: string;
+  set_targets: unknown;
   exercises: ExerciseRow;
   alternate_1: ExerciseRow | null;
   alternate_2: ExerciseRow | null;
@@ -55,6 +57,7 @@ function toExercise(ex: ExerciseRow, pde: ProgramDayExerciseRow, alternates: Exe
     restSeconds: [ex.rest_min, ex.rest_max],
     warmupProtocol: ex.warmup_protocol as Exercise["warmupProtocol"],
     repRange: [pde.rep_range_min, pde.rep_range_max],
+    setRepRanges: setRepRangesFrom(pde.set_targets, [pde.rep_range_min, pde.rep_range_max], pde.early_set_count + pde.last_set_count),
     earlySetRpe: [pde.early_set_rpe_min, pde.early_set_rpe_max],
     lastSetTarget: pde.last_set_target as Exercise["lastSetTarget"],
     lastSetRpe:
@@ -90,7 +93,7 @@ export interface LoadedProgram {
 
 type ActiveProgramRow = { id: string; name: string; program_days: ProgramDayRow[] };
 
-const PROGRAM_COLUMNS = `id, name, program_days(week, day_index, day_type, program_day_exercises(position, rep_range_min, rep_range_max, early_set_count, last_set_count, early_set_rpe_min, early_set_rpe_max, last_set_rpe_min, last_set_rpe_max, last_set_target, exercises!program_day_exercises_exercise_id_fkey(${EXERCISE_COLUMNS}), alternate_1:exercises!program_day_exercises_alternate_1_exercise_id_fkey(${EXERCISE_COLUMNS}), alternate_2:exercises!program_day_exercises_alternate_2_exercise_id_fkey(${EXERCISE_COLUMNS})))`;
+const PROGRAM_COLUMNS = `id, name, program_days(week, day_index, day_type, program_day_exercises(position, rep_range_min, rep_range_max, early_set_count, last_set_count, early_set_rpe_min, early_set_rpe_max, last_set_rpe_min, last_set_rpe_max, last_set_target, set_targets, exercises!program_day_exercises_exercise_id_fkey(${EXERCISE_COLUMNS}), alternate_1:exercises!program_day_exercises_alternate_1_exercise_id_fkey(${EXERCISE_COLUMNS}), alternate_2:exercises!program_day_exercises_alternate_2_exercise_id_fkey(${EXERCISE_COLUMNS})))`;
 
 /** Days grouped into weeks, each day's exercises in slot order. */
 function toSchedule(programDays: ProgramDayRow[]): WeekSchedule[] {
