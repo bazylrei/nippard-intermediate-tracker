@@ -3,6 +3,7 @@ import { localTimeZone } from "../dates";
 import { unwrap } from "./result";
 import { getBodyWeightLogs } from "./body-weight";
 import type { ExerciseHistoryPoint } from "../types";
+import type { SessionSets } from "../exercise-progress";
 import { weeklyVolume, type VolumeExercise, type VolumeGroup, type WeeklyVolume } from "../volume";
 
 /** The last working set of each session for several exercises, oldest first, in one round trip. */
@@ -33,8 +34,25 @@ export async function getExerciseHistories(
   return byExercise;
 }
 
-export async function getExerciseHistory(userId: string, exerciseId: string): Promise<ExerciseHistoryPoint[]> {
-  return (await getExerciseHistories(userId, [exerciseId]))[exerciseId] ?? [];
+/**
+ * Every completed workout with its working sets, oldest first, in one round trip
+ * (sessions embed their sets, so the row limit counts workouts, not sets).
+ */
+export async function getCompletedWorkoutSets(userId: string): Promise<SessionSets[]> {
+  const sb = createClient();
+  const data = unwrap("getCompletedWorkoutSets", await sb
+    .from("workout_sessions")
+    .select("id, completed_at, day_type, set_logs(exercise_id, weight_kg, reps)")
+    .eq("user_id", userId)
+    .not("completed_at", "is", null)
+    .gte("set_logs.set_index", 0)
+    .order("completed_at"));
+  return (data ?? []).map((row) => ({
+    sessionId: row.id,
+    completedAt: row.completed_at as string,
+    dayType: row.day_type,
+    sets: (row.set_logs ?? []).map((l) => ({ exerciseId: l.exercise_id, weightKg: l.weight_kg, reps: l.reps })),
+  }));
 }
 
 /** Load flags and muscle group for every exercise, keyed by id (the catalogue is small). */
@@ -70,10 +88,4 @@ export async function getWeeklyVolume(userId: string): Promise<WeeklyVolume> {
     getBodyWeightLogs(userId),
   ]);
   return weeklyVolume(groups, exercises, logs);
-}
-
-/** Ids of every exercise the user has logged a working set for. */
-export async function getLoggedExerciseIds(): Promise<string[]> {
-  const sb = createClient();
-  return unwrap("getLoggedExerciseIds", await sb.rpc("logged_exercise_ids")) ?? [];
 }

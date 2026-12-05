@@ -1,17 +1,19 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { requireSignedInUser } from "@/lib/require-user";
-import { getExerciseHistory, getWeeklyVolume, getLoggedExerciseIds, logBodyWeight } from "@/lib/db";
+import { getCompletedWorkoutSets, getWeeklyVolume, logBodyWeight } from "@/lib/db";
 import { localYmd } from "@/lib/dates";
+import { progressByExercise, type ExerciseProgress } from "@/lib/exercise-progress";
+import { progressHref } from "@/lib/progress-routes";
 import { useExerciseCatalog } from "@/hooks/useExerciseCatalog";
 import { useWeightUnit } from "@/hooks/useWeightUnit";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { useStartNextWorkout } from "@/hooks/useStartNextWorkout";
 import { useProgramContext } from "@/context/ProgramContext";
 import FullScreenMessage from "@/components/widgets/FullScreenMessage";
 import ExerciseTab from "@/components/progress/ExerciseTab";
-import type { ExerciseHistoryPoint } from "@/lib/types";
 import VolumeTab from "@/components/progress/VolumeTab";
 import ProgressEmptyState from "@/components/progress/ProgressEmptyState";
 import ProgressTabBar, { isProgressTab, type ProgressTab } from "@/components/progress/ProgressTabBar";
@@ -28,26 +30,20 @@ export default function ProgressPage() {
 function ProgressContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { options } = useExerciseCatalog();
+  const { nameOf, muscleGroupOf } = useExerciseCatalog();
   const unit = useWeightUnit();
   const { programId, ready: programReady } = useProgramContext();
   const startNextWorkout = useStartNextWorkout();
-  // The tab lives in the URL so a reload or Back keeps it.
+  // The tab and muscle group live in the address, so a reload, Back, or coming back from an exercise keeps them.
   const tabParam = searchParams.get("tab");
   const tab: ProgressTab = isProgressTab(tabParam) ? tabParam : "exercise";
-  const setTab = (t: ProgressTab) => router.replace(t === "exercise" ? "/progress" : `/progress?tab=${t}`, { scroll: false });
+  const group = searchParams.get("group") ?? "";
+  const go = (next: { tab?: ProgressTab; group?: string }) => router.replace(progressHref({ tab, group, ...next }), { scroll: false });
   const [userId, setUserId] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [loggedIds, setLoggedIds] = useState<string[]>([]);
+  const [progress, setProgress] = useState<ExerciseProgress[]>([]);
   const [volume, setVolume] = useState<WeeklyVolume>({ weeks: [], missingBodyWeight: false });
-  const [selectedExercise, setSelectedExercise] = useState("");
-  const [history, setHistory] = useState<ExerciseHistoryPoint[]>([]);
-  const chartContainerRef = useRef<HTMLDivElement>(null);
-  const [chartWidth, setChartWidth] = useState(0);
-
-  // Every exercise you've logged, named from the full catalogue — not just the active program.
-  const exercisesWithData = options.filter((ex) => loggedIds.includes(ex.id));
-  const activeExercise = selectedExercise || exercisesWithData[0]?.id || "";
+  const [chartContainerRef, chartWidth] = useElementWidth<HTMLDivElement>(status === "ready");
 
   useEffect(() => {
     async function init() {
@@ -55,8 +51,8 @@ function ProgressContent() {
       if (!user) return;
       setUserId(user.id);
       try {
-        const [ids, weekly] = await Promise.all([getLoggedExerciseIds(), getWeeklyVolume(user.id)]);
-        setLoggedIds(ids);
+        const [sessions, weekly] = await Promise.all([getCompletedWorkoutSets(user.id), getWeeklyVolume(user.id)]);
+        setProgress(progressByExercise(sessions));
         setVolume(weekly);
         setStatus("ready");
       } catch (error) {
@@ -74,26 +70,10 @@ function ProgressContent() {
     setVolume(await getWeeklyVolume(userId));
   }
 
-  useEffect(() => {
-    if (!userId || !activeExercise) return;
-    getExerciseHistory(userId, activeExercise)
-      .then(setHistory)
-      .catch((error) => { console.error(error); setHistory([]); });
-  }, [userId, activeExercise]);
-
-  useEffect(() => {
-    if (status !== "ready") return;
-    const el = chartContainerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => setChartWidth(Math.floor(entries[0].contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [status]);
-
   if (status === "loading") return <FullScreenMessage message="Loading progress…" />;
   if (status === "error") return <FullScreenMessage message="Couldn't load your progress. Check your connection and try again." />;
   // Nothing logged yet: no charts to show, so point the way to a first workout.
-  const isEmpty = loggedIds.length === 0 && volume.weeks.length === 0;
+  const isEmpty = progress.length === 0 && volume.weeks.length === 0;
 
   return (
     <div className="main-viewport max-w-lg md:max-w-3xl mx-auto flex flex-col">
@@ -101,18 +81,18 @@ function ProgressContent() {
         <h1 className="font-display font-bold text-xl tracking-wide text-fg">Progress</h1>
       </div>
 
-      {!isEmpty && <ProgressTabBar tab={tab} onSelect={setTab} />}
+      {!isEmpty && <ProgressTabBar tab={tab} onSelect={(t) => go({ tab: t })} />}
 
       <div ref={chartContainerRef} className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-above-raised-tab">
         {isEmpty && <ProgressEmptyState hasProgram={!programReady || !!programId} onStartWorkout={() => void startNextWorkout()} />}
         {!isEmpty && tab === "exercise" && (
           <ExerciseTab
-            options={exercisesWithData}
-            selectedId={activeExercise}
-            onSelect={setSelectedExercise}
-            history={history}
+            progress={progress}
+            nameOf={nameOf}
+            muscleGroupOf={muscleGroupOf}
             unit={unit}
-            chartWidth={chartWidth}
+            group={group}
+            onGroupChange={(g) => go({ group: g })}
           />
         )}
         {!isEmpty && tab === "volume" && <VolumeTab volume={volume} unit={unit} chartWidth={chartWidth} onLogBodyWeight={logWeightAndRefresh} />}
