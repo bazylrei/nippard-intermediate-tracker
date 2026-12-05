@@ -10,9 +10,12 @@ import { progressHref } from "@/lib/progress-routes";
 import { useExerciseCatalog } from "@/hooks/useExerciseCatalog";
 import { useWeightUnit } from "@/hooks/useWeightUnit";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { useStartNextWorkout } from "@/hooks/useStartNextWorkout";
+import { useProgramContext } from "@/context/ProgramContext";
 import FullScreenMessage from "@/components/widgets/FullScreenMessage";
 import ExerciseTab from "@/components/progress/ExerciseTab";
 import VolumeTab from "@/components/progress/VolumeTab";
+import ProgressEmptyState from "@/components/progress/ProgressEmptyState";
 import ProgressTabBar, { isProgressTab, type ProgressTab } from "@/components/progress/ProgressTabBar";
 import type { WeeklyVolume } from "@/lib/volume";
 
@@ -29,6 +32,8 @@ function ProgressContent() {
   const searchParams = useSearchParams();
   const { nameOf, muscleGroupOf } = useExerciseCatalog();
   const unit = useWeightUnit();
+  const { programId, ready: programReady } = useProgramContext();
+  const startNextWorkout = useStartNextWorkout();
   // The tab and muscle group live in the address, so a reload, Back, or coming back from an exercise keeps them.
   const tabParam = searchParams.get("tab");
   const tab: ProgressTab = isProgressTab(tabParam) ? tabParam : "exercise";
@@ -67,6 +72,8 @@ function ProgressContent() {
 
   if (status === "loading") return <FullScreenMessage message="Loading progress…" />;
   if (status === "error") return <FullScreenMessage message="Couldn't load your progress. Check your connection and try again." />;
+  // Nothing logged yet: no charts to show, so point the way to a first workout.
+  const isEmpty = progress.length === 0 && volume.weeks.length === 0;
 
   return (
     <div className="main-viewport max-w-lg md:max-w-3xl mx-auto flex flex-col">
@@ -74,10 +81,11 @@ function ProgressContent() {
         <h1 className="font-display font-bold text-xl tracking-wide text-fg">Progress</h1>
       </div>
 
-      <ProgressTabBar tab={tab} onSelect={(t) => go({ tab: t })} />
+      {!isEmpty && <ProgressTabBar tab={tab} onSelect={(t) => go({ tab: t })} />}
 
       <div ref={chartContainerRef} className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-above-raised-tab">
-        {tab === "exercise" && (
+        {isEmpty && <ProgressEmptyState hasProgram={!programReady || !!programId} onStartWorkout={() => void startNextWorkout()} />}
+        {!isEmpty && tab === "exercise" && (
           <ExerciseTab
             progress={progress}
             nameOf={nameOf}
@@ -87,7 +95,7 @@ function ProgressContent() {
             onGroupChange={(g) => go({ group: g })}
           />
         )}
-        {tab === "volume" && <VolumeTab volume={volume} unit={unit} chartWidth={chartWidth} onLogBodyWeight={logWeightAndRefresh} />}
+        {!isEmpty && tab === "volume" && <VolumeTab volume={volume} unit={unit} chartWidth={chartWidth} onLogBodyWeight={logWeightAndRefresh} />}
       </div>
     </div>
   );

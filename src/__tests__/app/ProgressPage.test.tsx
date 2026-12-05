@@ -13,6 +13,10 @@ vi.mock("@/hooks/useExerciseCatalog", () => ({
   useExerciseCatalog: () => ({ nameOf: (id: string) => names[id], muscleGroupOf: (id: string) => groups[id], options: [] }),
 }));
 vi.mock("@/hooks/useWeightUnit", () => ({ useWeightUnit: () => "kg" }));
+const startNextWorkout = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useStartNextWorkout", () => ({ useStartNextWorkout: () => startNextWorkout }));
+const followed = vi.hoisted(() => ({ programId: "p1" as string | null, ready: true }));
+vi.mock("@/context/ProgramContext", () => ({ useProgramContext: () => followed }));
 
 import ProgressPage from "@/app/(main)/progress/page";
 
@@ -22,6 +26,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   search.params = new URLSearchParams();
+  followed.programId = "p1";
+  followed.ready = true;
   db.getCompletedWorkoutSets.mockResolvedValue([
     { sessionId: "s1", completedAt: "2026-11-01T10:00:00Z", dayType: "push", sets: sets("bench", "curl") },
     { sessionId: "s2", completedAt: "2026-11-03T10:00:00Z", dayType: "push", sets: sets("bench", "fly") },
@@ -66,5 +72,48 @@ describe("Progress — exercises", () => {
     db.getCompletedWorkoutSets.mockRejectedValue(new Error("offline"));
     render(<ProgressPage />);
     expect(await screen.findByText(/Couldn't load your progress/)).toBeInTheDocument();
+  });
+});
+
+describe("Progress — before anything is logged", () => {
+  beforeEach(() => {
+    db.getCompletedWorkoutSets.mockResolvedValue([]);
+  });
+
+  it("says what will show here instead of empty tabs", async () => {
+    render(<ProgressPage />);
+    expect(await screen.findByRole("heading", { name: "Your progress shows up here" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Volume" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Muscle group" })).toBeNull();
+  });
+
+  it("following a program, starts its next workout, or offers another program", async () => {
+    render(<ProgressPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Start a workout/ }));
+    expect(startNextWorkout).toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Choose a different program" })).toHaveAttribute("href", "/programs");
+  });
+
+  it("following none, offers to browse programs or create one", async () => {
+    followed.programId = null;
+    render(<ProgressPage />);
+    expect(await screen.findByRole("link", { name: /Browse programs/ })).toHaveAttribute("href", "/programs");
+    expect(screen.getByRole("link", { name: /Create your own/ })).toHaveAttribute("href", "/programs?new=1");
+    expect(screen.queryByRole("button", { name: /Start a workout/ })).toBeNull();
+  });
+
+  it("doesn't ask to choose a program while the followed one is still loading", async () => {
+    followed.programId = null;
+    followed.ready = false;
+    render(<ProgressPage />);
+    expect(await screen.findByRole("button", { name: /Start a workout/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Browse programs/ })).toBeNull();
+  });
+
+  it("still shows the tabs when only volume is logged", async () => {
+    db.getWeeklyVolume.mockResolvedValue({ weeks: [{ week: 1, volume: 1000, byRegion: { chest: 1000, back: 0, shoulders: 0, arms: 0, legs: 0, core: 0, other: 0 } }], missingBodyWeight: false });
+    render(<ProgressPage />);
+    expect(await screen.findByRole("button", { name: /Volume/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your progress shows up here" })).toBeNull();
   });
 });
