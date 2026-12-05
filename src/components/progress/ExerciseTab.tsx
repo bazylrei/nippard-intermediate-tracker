@@ -1,78 +1,36 @@
-import { ChevronDown } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import { dayLabel } from "@/lib/day-types";
-import { formatCalendarDate } from "@/lib/dates";
-import type { ExerciseHistoryPoint } from "@/lib/types";
-import { kgToDisplay, type WeightUnit } from "@/lib/units";
-import type { ExerciseOption } from "@/hooks/useExerciseCatalog";
-import { CHART_TOOLTIP_STYLE } from "./chart-style";
+import { muscleGroupsTrained, type ExerciseProgress } from "@/lib/exercise-progress";
+import type { WeightUnit } from "@/lib/units";
 import EmptyState from "@/components/widgets/EmptyState";
+import ExerciseProgressCard from "./ExerciseProgressCard";
+import MuscleGroupSelect from "./MuscleGroupSelect";
 
 interface Props {
-  options: ExerciseOption[];
-  selectedId: string;
-  onSelect: (id: string) => void;
-  history: ExerciseHistoryPoint[];
+  /** Most-trained first. */
+  progress: ExerciseProgress[];
+  nameOf: (id: string) => string;
+  muscleGroupOf: (id: string) => string;
   unit: WeightUnit;
-  chartWidth: number;
+  /** The muscle group shown; "" for all. Kept by the page, in the address. */
+  group: string;
+  onGroupChange: (group: string) => void;
 }
 
-export default function ExerciseTab({ options, selectedId, onSelect, history, unit, chartWidth }: Props) {
-  if (options.length === 0) {
+/** Every exercise trained, as trend cards, narrowed by muscle group; most-trained first. */
+export default function ExerciseTab({ progress, nameOf, muscleGroupOf, unit, group, onGroupChange }: Props) {
+  if (progress.length === 0) {
     return <EmptyState message="No exercise data yet — complete your first workout to start tracking." />;
   }
-  const points = history.map((h) => ({ ...h, weight: kgToDisplay(h.weight, unit) }));
+  const groups = muscleGroupsTrained(progress, muscleGroupOf);
+  // A group in the address that isn't trained (an old link, an edited workout) falls back to all.
+  const shownGroup = groups.includes(group) ? group : "";
+  const shown = shownGroup ? progress.filter((p) => muscleGroupOf(p.exerciseId) === shownGroup) : progress;
 
   return (
     <div className="space-y-4">
-      <div className="relative">
-        <select
-          value={selectedId}
-          onChange={(e) => onSelect(e.target.value)}
-          aria-label="Exercise"
-          className="w-full bg-surface border border-border rounded-xl px-4 py-3 text-fg focus:outline-none focus:border-primary text-sm font-display font-medium appearance-none cursor-pointer"
-        >
-          {options.map((ex) => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
-        </select>
-        <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+      <MuscleGroupSelect groups={groups} value={shownGroup} onChange={onGroupChange} />
+      <div className="space-y-2.5">
+        {shown.map((p) => <ExerciseProgressCard key={p.exerciseId} progress={p} name={nameOf(p.exerciseId)} unit={unit} />)}
       </div>
-
-      {points.length === 0 ? (
-        <EmptyState message="No data for this exercise yet." />
-      ) : (
-        <div className="space-y-4">
-          {chartWidth > 0 && (
-            <div className="bg-surface border border-border rounded-2xl p-3">
-              <LineChart width={chartWidth - 24} height={200} data={points} margin={{ top: 4, right: 4, bottom: 4, left: -16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="date" tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={formatCalendarDate} />
-                <YAxis tick={{ fill: "var(--muted)", fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={CHART_TOOLTIP_STYLE}
-                  labelFormatter={(l) => formatCalendarDate(String(l))}
-                  formatter={(v) => [`${Number(v)} ${unit}`, "Weight"]}
-                />
-                <Line type="monotone" dataKey="weight" stroke="var(--primary)" strokeWidth={2} dot={{ fill: "var(--primary)", r: 4 }} />
-              </LineChart>
-            </div>
-          )}
-          <div className="space-y-2">
-            {[...points].reverse().map((h, i) => (
-              <div key={i} className="bg-surface border border-border rounded-xl px-4 py-3 flex items-center justify-between">
-                <div>
-                  <p className="font-display font-semibold text-sm text-fg">{h.weight}{unit} × {h.reps} reps</p>
-                  <p className="text-xs text-muted mt-0.5">{formatCalendarDate(h.date)}</p>
-                </div>
-                {h.dayType && (
-                  <span className="text-xs font-display font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-full">
-                    {dayLabel(h.dayType)}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

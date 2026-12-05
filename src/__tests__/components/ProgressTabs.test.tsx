@@ -5,35 +5,75 @@ import { vi } from "vitest";
 import ExerciseTab from "@/components/progress/ExerciseTab";
 import VolumeTab from "@/components/progress/VolumeTab";
 
-const history = [
-  { date: "2026-11-01", weight: 100, reps: 8, dayType: "pull" },
-  { date: "2026-11-08", weight: 102.5, reps: 8, dayType: "" },
+const workout = (sessionId: string, date: string, topWeightKg: number, topReps: number) =>
+  ({ sessionId, date, dayType: "upper-a", setCount: 3, topWeightKg, topReps });
+// Most-trained first, as progressByExercise orders them.
+const progress = [
+  { exerciseId: "bench", workouts: [workout("s1", "2026-11-01", 100, 8), workout("s2", "2026-11-08", 102.5, 8), workout("s3", "2026-11-15", 105, 6)] },
+  { exerciseId: "curl", workouts: [workout("s1", "2026-11-01", 15, 10), workout("s3", "2026-11-15", 16, 10)] },
+  { exerciseId: "fly", workouts: [workout("s2", "2026-11-08", 20, 12)] },
 ];
-const options = [{ id: "bench", name: "Bench" }, { id: "curl", name: "Curl" }];
+const names: Record<string, string> = { bench: "Bench Press", curl: "Curl", fly: "Cable Fly" };
+const groups: Record<string, string> = { bench: "chest", curl: "biceps", fly: "chest" };
+
+function renderExerciseTab(over: Partial<Parameters<typeof ExerciseTab>[0]> = {}) {
+  const onGroupChange = vi.fn();
+  render(
+    <ExerciseTab
+      progress={progress}
+      nameOf={(id) => names[id]}
+      muscleGroupOf={(id) => groups[id]}
+      unit="kg"
+      group=""
+      onGroupChange={onGroupChange}
+      {...over}
+    />,
+  );
+  return { onGroupChange };
+}
+const cards = () => screen.getAllByRole("link").map((l) => within(l).getAllByText(/./)[0].textContent);
 
 describe("ExerciseTab", () => {
-  it("lists weights in lbs for an lbs user (previously always kg)", () => {
-    render(<ExerciseTab options={options} selectedId="bench" onSelect={vi.fn()} history={history} unit="lbs" chartWidth={0} />);
-    expect(screen.getByText("220.5lbs × 8 reps")).toBeInTheDocument();
-    expect(screen.getByText("226lbs × 8 reps")).toBeInTheDocument();
+  it("shows every exercise trained, most workouts first", () => {
+    renderExerciseTab();
+    expect(cards()).toEqual(["Bench Press", "Curl", "Cable Fly"]);
   });
 
-  it("shows kg unchanged, and labels builder day types", () => {
-    render(<ExerciseTab options={options} selectedId="bench" onSelect={vi.fn()} history={history} unit="kg" chartWidth={0} />);
-    expect(screen.getByText("100kg × 8 reps")).toBeInTheDocument();
-    expect(screen.getByText("Pull")).toBeInTheDocument();
+  it("narrows to a muscle group, keeping the most-trained first", () => {
+    renderExerciseTab({ group: "chest" });
+    expect(cards()).toEqual(["Bench Press", "Cable Fly"]);
   });
 
-  it("switches exercise", () => {
-    const onSelect = vi.fn();
-    render(<ExerciseTab options={options} selectedId="bench" onSelect={onSelect} history={[]} unit="kg" chartWidth={0} />);
-    fireEvent.change(screen.getByLabelText("Exercise"), { target: { value: "curl" } });
-    expect(onSelect).toHaveBeenCalledWith("curl");
-    expect(screen.getByText("No data for this exercise yet.")).toBeInTheDocument();
+  it("offers only the muscle groups trained, and reports a new choice", () => {
+    const { onGroupChange } = renderExerciseTab();
+    const select = screen.getByRole("combobox", { name: "Muscle group" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["All muscle groups", "Chest", "Biceps"]);
+    fireEvent.change(select, { target: { value: "biceps" } });
+    expect(onGroupChange).toHaveBeenCalledWith("biceps");
+  });
+
+  it("shows everything for a muscle group that isn't trained (an old link)", () => {
+    renderExerciseTab({ group: "calves" });
+    expect(cards()).toHaveLength(3);
+    expect(screen.getByRole("combobox", { name: "Muscle group" })).toHaveValue("");
+  });
+
+  it("opens an exercise's own progress from its card", () => {
+    renderExerciseTab();
+    expect(screen.getByRole("link", { name: /Bench Press/ })).toHaveAttribute("href", "/progress/exercises/bench");
+  });
+
+  it("gives each card its workout count, latest top set and trend, in the user's unit", () => {
+    renderExerciseTab({ unit: "lbs" });
+    const bench = within(screen.getByRole("link", { name: /Bench Press/ }));
+    expect(bench.getByText(/3 workouts · last/)).toBeInTheDocument();
+    expect(bench.getByText("231.5 lbs × 6")).toBeInTheDocument();
+    expect(bench.getByRole("img", { name: "Bench Press: top set weight over 3 workouts" })).toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: /Cable Fly/ })).getByText(/1 workout · last/)).toBeInTheDocument();
   });
 
   it("explains when nothing has been logged", () => {
-    render(<ExerciseTab options={[]} selectedId="" onSelect={vi.fn()} history={[]} unit="kg" chartWidth={0} />);
+    renderExerciseTab({ progress: [] });
     expect(screen.getByText(/No exercise data yet/)).toBeInTheDocument();
   });
 });

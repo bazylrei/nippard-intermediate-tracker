@@ -21,10 +21,10 @@ vi.mock("@/lib/supabase", () => ({ createClient: () => chain }));
 
 import {
   logSetAndAdvance, createSession, getLastSetsForExercises, getBestSetsForExercises, duplicateProgramWeek, getPrograms,
-  getIncompleteSessionWithSets, getExerciseHistory, getExerciseHistories, upsertPreferences, completeSession,
+  getIncompleteSessionWithSets, getExerciseHistories, getCompletedWorkoutSets, upsertPreferences, completeSession,
   getLatestBodyWeight, logBodyWeight, saveExerciseSwaps,
   deleteWorkoutSession, deleteProgramDay, getWorkoutDetail, getWorkoutOverview, getRecentWorkouts,
-  getWeeklyVolume, getLoggedExerciseIds, createProgram, newProgramId, isOnboarded, completeOnboarding,
+  getWeeklyVolume, createProgram, newProgramId, isOnboarded, completeOnboarding,
 } from "@/lib/db";
 import { DbError } from "@/lib/db/result";
 
@@ -250,18 +250,33 @@ describe("getIncompleteSessionWithSets", () => {
   });
 });
 
-// ─── getExerciseHistory ──────────────────────────────────────────────────────
+// ─── getCompletedWorkoutSets ─────────────────────────────────────────────────
 
-describe("getExerciseHistory", () => {
-  it("reads day type from the embedded session instead of a second query", async () => {
+describe("getCompletedWorkoutSets", () => {
+  it("loads finished workouts with their working sets embedded, in one query", async () => {
     responses.push({
-      data: [{ exercise_id: "bench", weight_kg: 100, reps: 8, logged_at: "2026-11-01T10:00:00Z", workout_sessions: { day_type: "upper-a" } }],
+      data: [
+        { id: "s1", completed_at: "2026-11-01T10:00:00Z", day_type: "upper-a", set_logs: [{ exercise_id: "bench", weight_kg: 100, reps: 8 }] },
+        { id: "s2", completed_at: "2026-11-03T10:00:00Z", day_type: "lower-a", set_logs: null },
+      ],
       error: null,
     });
-    const result = await getExerciseHistory("user-1", "bench");
+    const result = await getCompletedWorkoutSets("user-1");
 
     expect(fn("from")).toHaveBeenCalledTimes(1);
-    expect(result).toEqual([{ date: "2026-11-01", weight: 100, reps: 8, dayType: "upper-a" }]);
+    expect(fn("from")).toHaveBeenCalledWith("workout_sessions");
+    expect(fn("eq")).toHaveBeenCalledWith("user_id", "user-1");
+    expect(fn("not")).toHaveBeenCalledWith("completed_at", "is", null);
+    expect(fn("gte")).toHaveBeenCalledWith("set_logs.set_index", 0); // warm-ups left out
+    expect(result).toEqual([
+      { sessionId: "s1", completedAt: "2026-11-01T10:00:00Z", dayType: "upper-a", sets: [{ exerciseId: "bench", weightKg: 100, reps: 8 }] },
+      { sessionId: "s2", completedAt: "2026-11-03T10:00:00Z", dayType: "lower-a", sets: [] },
+    ]);
+  });
+
+  it("fails fast on a Supabase error", async () => {
+    responses.push(failure("boom"));
+    await expect(getCompletedWorkoutSets("user-1")).rejects.toThrow("getCompletedWorkoutSets failed: boom");
   });
 });
 
@@ -519,16 +534,3 @@ describe("getWeeklyVolume", () => {
   });
 });
 
-describe("getLoggedExerciseIds", () => {
-  it("asks the database for the distinct ids instead of downloading every set", async () => {
-    responses.push({ data: ["bench", "row"], error: null });
-    expect(await getLoggedExerciseIds()).toEqual(["bench", "row"]);
-    expect(fn("rpc")).toHaveBeenCalledWith("logged_exercise_ids");
-    expect(fn("from")).not.toHaveBeenCalled();
-  });
-
-  it("is empty with no logged sets", async () => {
-    responses.push({ data: null, error: null });
-    expect(await getLoggedExerciseIds()).toEqual([]);
-  });
-});

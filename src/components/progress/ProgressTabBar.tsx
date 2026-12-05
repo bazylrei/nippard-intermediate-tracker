@@ -1,6 +1,8 @@
 import { TrendingUp, BarChart3 } from "lucide-react";
 
-export type ProgressTab = "exercise" | "volume";
+import type { ProgressTab } from "@/lib/progress-routes";
+
+export type { ProgressTab };
 
 const TABS = [
   { key: "exercise", label: "Exercise", icon: TrendingUp },
