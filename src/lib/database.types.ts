@@ -536,6 +536,10 @@ export type Database = {
         }
       }
       logged_exercise_ids: { Args: never; Returns: string[] }
+      move_program_day_exercise: {
+        Args: { p_id: string; p_to_index: number }
+        Returns: undefined
+      }
       program_user_counts: {
         Args: { p_program_ids: string[] }
         Returns: {

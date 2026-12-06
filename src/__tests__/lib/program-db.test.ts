@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFullProgram } from "@/lib/program-db";
-import { BUILDER_DAY_SELECT } from "@/lib/db/builder";
+import { BUILDER_DAY_SELECT, mapRawDay, type RawDay } from "@/lib/db/builder";
 
 // program_day_exercises can reference exercises more than once (its own exercise
 // and, since alternates, up to two more). An embed that doesn't name which
@@ -170,5 +170,21 @@ describe("builder queries", () => {
   it("name the exercises relationship in their embed", () => {
     expect(BUILDER_DAY_SELECT).toContain(MAIN_FK);
     expect(BUILDER_DAY_SELECT).not.toMatch(/[ ,(]exercises\(/);
+  });
+
+  it("load each slot's alternates through their own named relationships", () => {
+    expect(BUILDER_DAY_SELECT).toContain("alternate_1:exercises!program_day_exercises_alternate_1_exercise_id_fkey(id, name)");
+    expect(BUILDER_DAY_SELECT).toContain("alternate_2:exercises!program_day_exercises_alternate_2_exercise_id_fkey(id, name)");
+  });
+
+  it("map a slot's alternates, keeping an empty one in its place", () => {
+    const day = mapRawDay({
+      id: "pd-1", week: 1, day_index: 0, day_type: "push",
+      program_day_exercises: [{
+        ...slotRow, id: "pde-1", set_targets: null, exercises: { id: "bench", name: "Bench Press", warmup_protocol: "3-set" },
+        alternate_1: null, alternate_2: { id: "machine", name: "Machine Press" },
+      }],
+    } as unknown as RawDay);
+    expect(day.exercises[0].alternates).toEqual([null, { id: "machine", name: "Machine Press" }]);
   });
 });

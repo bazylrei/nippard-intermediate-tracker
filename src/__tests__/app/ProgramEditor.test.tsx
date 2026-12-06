@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { BuilderProgram } from "@/lib/types";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
   toggleProgramPublic: vi.fn(), getBuilderProgram: vi.fn(), getAllExercises: vi.fn(),
   addProgramDay: vi.fn(), updateProgramDayExercise: vi.fn(), updateProgram: vi.fn(), addProgramWeek: vi.fn(),
   addExerciseToDay: vi.fn(), duplicateProgramWeek: vi.fn(), deleteProgramDayExercise: vi.fn(),
-  deleteProgramDay: vi.fn(), deleteProgramWeek: vi.fn(),
+  deleteProgramDay: vi.fn(), deleteProgramWeek: vi.fn(), moveProgramDayExercise: vi.fn(), updateProgramDayType: vi.fn(),
 }));
 vi.mock("@/lib/db", () => db);
 
@@ -92,5 +92,63 @@ describe("Program editor", () => {
     db.getBuilderProgram.mockRejectedValue(new Error("offline"));
     render(<ProgramEditorPage />);
     expect(await screen.findByText(/Couldn.t load this program/)).toBeInTheDocument();
+  });
+});
+
+describe("Program editor — exercises on a phone", () => {
+  const slot = (pdeId: string, name: string, position: number) => ({
+    pdeId, exerciseId: pdeId, name, position, setRepRanges: [[8, 12]], lastSetCount: 1, lastSetTarget: "failure",
+    earlySetRpeMin: 7, earlySetRpeMax: 8, lastSetRpeMin: null, lastSetRpeMax: null, warmupProtocol: "2-set", alternates: [null, null],
+  });
+  const withExercises: BuilderProgram = {
+    ...program,
+    days: [{ pdId: "d0", week: 1, dayIndex: 0, dayType: "push", exercises: [slot("a", "Bench Press", 0), slot("b", "Cable Fly", 1)] }],
+  } as BuilderProgram;
+  const exerciseOrder = () => screen.getAllByRole("button", { name: /^Edit (?!program)/ }).map((b) => b.getAttribute("aria-label"));
+
+  beforeEach(() => {
+    db.getBuilderProgram.mockResolvedValue(withExercises);
+    db.getAllExercises.mockResolvedValue([{ id: "dips", name: "Dips", muscleGroup: "Chest", warmupProtocol: "2-set" }]);
+    db.moveProgramDayExercise.mockResolvedValue(undefined);
+    db.addExerciseToDay.mockResolvedValue(slot("c", "Dips", 2));
+  });
+
+  it("adding an exercise goes straight on to its settings in the same sheet", async () => {
+    render(<ProgramEditorPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Add exercise/ }));
+    const sheet = screen.getByRole("dialog", { name: "Add exercise" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Dips" }));
+    expect(await screen.findByRole("dialog", { name: "Dips" })).toBe(sheet);
+    expect(db.addExerciseToDay).toHaveBeenCalledWith("d0", "dips", "Dips", "2-set", 2);
+  });
+
+  it("moves an exercise down its day from its sheet", async () => {
+    render(<ProgramEditorPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Bench Press" }));
+    fireEvent.click(screen.getByRole("button", { name: /Move down/ }));
+    await waitFor(() => expect(exerciseOrder()).toEqual(["Edit Cable Fly", "Edit Bench Press"]));
+    expect(db.moveProgramDayExercise).toHaveBeenCalledWith("a", 1);
+    expect(screen.getByText("Order · 2 of 2")).toBeInTheDocument(); // the sheet stays open, updated
+  });
+
+  it("shows a failed save above the open sheet, and keeps the sheet open", async () => {
+    db.moveProgramDayExercise.mockRejectedValue(new Error("offline"));
+    render(<ProgramEditorPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Bench Press" }));
+    fireEvent.click(screen.getByRole("button", { name: /Move down/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move the exercise");
+    expect(alert.closest(".fixed")?.className).toMatch(/z-\[60\]/); // the sheets sit at z-50
+    expect(screen.getByRole("dialog", { name: "Bench Press" })).toBeInTheDocument();
+    expect(exerciseOrder()).toEqual(["Edit Bench Press", "Edit Cable Fly"]);
+  });
+
+  it("renames a day from its settings", async () => {
+    db.updateProgramDayType.mockResolvedValue(undefined);
+    render(<ProgramEditorPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Day 1 settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Legs" }));
+    await waitFor(() => expect(db.updateProgramDayType).toHaveBeenCalledWith("d0", "legs"));
+    expect(await screen.findByText("— Legs")).toBeInTheDocument();
   });
 });

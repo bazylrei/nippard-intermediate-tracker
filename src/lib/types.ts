@@ -155,6 +155,12 @@ export interface ProgramRow {
   userCount: number;
 }
 
+/** An exercise as the editor names it. */
+export interface ExerciseRef {
+  id: string;
+  name: string;
+}
+
 export interface BuilderExercise {
   pdeId: string;
   exerciseId: string;
@@ -170,6 +176,8 @@ export interface BuilderExercise {
   lastSetRpeMax: number | null;
   lastSetTarget: string;
   warmupProtocol: string;
+  /** The slot's two alternates, either of which may be empty. */
+  alternates: [ExerciseRef | null, ExerciseRef | null];
 }
 
 export interface BuilderDay {

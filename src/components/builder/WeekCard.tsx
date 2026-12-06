@@ -1,204 +1,108 @@
 "use client";
 
 import type { BuilderDay, BuilderExercise } from "@/lib/types";
-import { ChevronDown, ChevronRight, X, Plus, Copy, Trash2 } from "lucide-react";
-import { FAILURE_TECHNIQUES, WARMUP_PROTOCOLS } from "./constants";
-import { dayLabel } from "@/lib/day-types";
+import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from "lucide-react";
+import { FAILURE_TECHNIQUES } from "./constants";
 import { setsSummary } from "@/lib/set-targets";
+import DayTitle from "./DayTitle";
 
 interface Props {
   week: number;
   days: BuilderDay[];
   expanded: boolean;
   isOwner: boolean;
-  confirmDelete: string | null;
-  deletingKey: string | null;
-  duplicatingWeek: number | null;
-  duplicateTargetWeek: number;
   onToggle: () => void;
-  onAskDelete: (key: string) => void;
-  onCancelDelete: () => void;
-  onDeleteWeek: () => void;
-  onDeleteDay: (pdId: string) => void;
-  onDuplicate: () => void;
-  onEditExercise: (ex: BuilderExercise) => void;
+  /** Opens the week's sheet (copy, delete). */
+  onWeekActions: () => void;
+  /** Opens a day's sheet (type, delete). */
+  onDayActions: (day: BuilderDay) => void;
+  onEditExercise: (exercise: BuilderExercise, index: number, count: number) => void;
   onAddExercise: (pdId: string) => void;
   onAddDay: () => void;
 }
 
+/** One week of the editor. Every control is at least 44px; a row opens its sheet, where its actions live. */
 export default function WeekCard({
-  week, days: daysInWeek, expanded, isOwner, confirmDelete, deletingKey, duplicatingWeek, duplicateTargetWeek,
-  onToggle, onAskDelete, onCancelDelete, onDeleteWeek, onDeleteDay,
-  onDuplicate, onEditExercise, onAddExercise, onAddDay,
+  week, days, expanded, isOwner, onToggle, onWeekActions, onDayActions, onEditExercise, onAddExercise, onAddDay,
 }: Props) {
-  const weekKey = `week:${week}`;
-  const isConfirmingDelete = confirmDelete === weekKey;
-  const isDuplicating = duplicatingWeek === week;
-
   return (
     <div className="bg-surface border border-border rounded-2xl overflow-hidden">
-
-      {/* Week header */}
-      <div className="flex items-center gap-1 px-4 py-3">
-        <button
-          onClick={() => onToggle()}
-          className="flex-1 flex items-center gap-2 text-sm font-semibold text-fg text-left"
-        >
-          {expanded
-            ? <ChevronDown size={15} className="text-subtle shrink-0" />
-            : <ChevronRight size={15} className="text-subtle shrink-0" />
-          }
-          Week {week}
-          <span className="text-xs font-normal text-subtle ml-1">
-            {daysInWeek.length} {daysInWeek.length === 1 ? "day" : "days"}
-          </span>
+      <div className="flex items-center">
+        <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex-1 min-h-14 flex items-center gap-2 pl-4 text-left">
+          {expanded ? <ChevronDown size={18} className="text-subtle shrink-0" /> : <ChevronRight size={18} className="text-subtle shrink-0" />}
+          <span className="font-display font-semibold text-base text-fg">Week {week}</span>
+          <span className="text-sm text-subtle">{days.length} {days.length === 1 ? "day" : "days"}</span>
         </button>
-
         {isOwner && (
-          isConfirmingDelete ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-subtle">Delete week?</span>
-              <button
-                onClick={() => onDeleteWeek()}
-                disabled={deletingKey === weekKey}
-                className="text-xs font-medium text-danger hover:text-danger disabled:opacity-50"
-              >
-                {deletingKey === weekKey ? "…" : "Delete"}
-              </button>
-              <button onClick={() => onCancelDelete()} className="text-subtle hover:text-muted">
-                <X size={14} />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                onClick={() => onDuplicate()}
-                disabled={isDuplicating || duplicatingWeek !== null}
-                title="Duplicate week to end"
-                className="text-subtle hover:text-primary transition-colors p-1.5 disabled:opacity-40"
-              >
-                {isDuplicating ? <span className="text-xs">…</span> : <Copy size={14} />}
-              </button>
-              <button
-                onClick={() => onAskDelete(weekKey)}
-                className="text-subtle hover:text-danger transition-colors p-1.5"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          )
+          <button type="button" onClick={onWeekActions} aria-label={`Week ${week} actions`} className="w-12 h-14 flex items-center justify-center text-muted hover:text-fg">
+            <MoreHorizontal size={20} />
+          </button>
         )}
       </div>
 
-      {/* Week body */}
       {expanded && (
         <div className="border-t border-border">
-          {daysInWeek.length === 0 && (
-            <p className="px-4 py-4 text-xs text-subtle italic">No days yet — add one below.</p>
-          )}
+          {days.length === 0 && <p className="px-4 py-4 text-sm text-subtle">No days yet — add one below.</p>}
 
-          {daysInWeek.map((day, dayIdx) => {
-            const dayKey = `day:${day.pdId}`;
-            const isConfirmingDay = confirmDelete === dayKey;
-            return (
-              <div key={day.pdId} className={dayIdx > 0 ? "border-t border-border/60" : ""}>
+          {days.map((day) => (
+            <div key={day.pdId} className="border-b border-border/60 last:border-b-0">
+              {isOwner ? (
+                <button
+                  type="button"
+                  onClick={() => onDayActions(day)}
+                  aria-label={`Day ${day.dayIndex + 1} settings`}
+                  className="w-full min-h-12 flex items-center gap-2 px-4 bg-elevated/40 text-left"
+                >
+                  <DayTitle day={day} />
+                  <MoreHorizontal size={18} className="text-subtle shrink-0" />
+                </button>
+              ) : (
+                <div className="min-h-12 flex items-center px-4 bg-elevated/40"><DayTitle day={day} /></div>
+              )}
 
-                {/* Day header */}
-                <div className="flex items-center gap-2 px-4 py-2.5 bg-elevated/40">
-                  <span className="flex-1 text-xs font-semibold text-muted uppercase tracking-wide">
-                    Day {day.dayIndex + 1}
-                    {day.dayType && (
-                      <span className="ml-1.5 text-subtle normal-case tracking-normal font-normal">
-                        — {dayLabel(day.dayType)}
-                      </span>
-                    )}
-                  </span>
-
-                  {isOwner && (
-                    isConfirmingDay ? (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs text-subtle">Delete day?</span>
-                        <button
-                          onClick={() => onDeleteDay(day.pdId)}
-                          disabled={deletingKey === dayKey}
-                          className="text-xs font-medium text-danger hover:text-danger disabled:opacity-50"
-                        >
-                          {deletingKey === dayKey ? "…" : "Delete"}
-                        </button>
-                        <button onClick={() => onCancelDelete()} className="text-subtle hover:text-muted">
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => onAskDelete(dayKey)}
-                        className="text-subtle hover:text-danger transition-colors p-1 shrink-0"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )
-                  )}
-                </div>
-
-                {/* Exercises: tap one to edit it (removing it is in the editor) */}
-                {day.exercises.map((ex) => {
-                  const summary = (
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-fg font-medium truncate">{ex.name}</p>
-                      <p className="text-xs text-subtle mt-0.5">
-                        {setsSummary(ex.setRepRanges)}
-                        {" · "}
-                        {WARMUP_PROTOCOLS.find((w) => w.value === ex.warmupProtocol)?.label ?? ex.warmupProtocol} warmup
-                        {" · "}
-                        {FAILURE_TECHNIQUES.find((f) => f.value === ex.lastSetTarget)?.label ?? ex.lastSetTarget}
-                      </p>
-                    </div>
-                  );
-                  return isOwner ? (
-                    <button
-                      key={ex.pdeId}
-                      type="button"
-                      onClick={() => onEditExercise(ex)}
-                      aria-label={`Edit ${ex.name}`}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-elevated/40 transition-colors cursor-pointer"
-                    >
-                      {summary}
-                      <ChevronRight size={15} className="text-subtle shrink-0" />
-                    </button>
-                  ) : (
-                    <div key={ex.pdeId} className="flex items-center gap-3 px-4 py-2.5">{summary}</div>
-                  );
-                })}
-
-                {/* Add exercise */}
-                {isOwner && (
+              {day.exercises.map((ex, i) => {
+                const summary = (
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[15px] text-fg font-medium truncate">{ex.name}</p>
+                    <p className="text-sm text-subtle mt-0.5 truncate">
+                      {setsSummary(ex.setRepRanges)} · {FAILURE_TECHNIQUES.find((f) => f.value === ex.lastSetTarget)?.label ?? ex.lastSetTarget}
+                    </p>
+                  </div>
+                );
+                return isOwner ? (
                   <button
-                    onClick={() => onAddExercise(day.pdId)}
-                    className="flex items-center gap-1.5 w-full px-4 py-2 text-xs text-subtle hover:text-primary transition-colors"
+                    key={ex.pdeId}
+                    type="button"
+                    onClick={() => onEditExercise(ex, i, day.exercises.length)}
+                    aria-label={`Edit ${ex.name}`}
+                    className="w-full min-h-14 flex items-center gap-3 px-4 py-2 text-left hover:bg-elevated/40 transition-colors"
                   >
-                    <Plus size={11} /> Add exercise
+                    {summary}
+                    <ChevronRight size={18} className="text-subtle shrink-0" />
                   </button>
-                )}
-              </div>
-            );
-          })}
+                ) : (
+                  <div key={ex.pdeId} className="min-h-14 flex items-center gap-3 px-4 py-2">{summary}</div>
+                );
+              })}
 
-          {/* Add day + duplicate */}
+              {isOwner && (
+                <div className="px-4 pb-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onAddExercise(day.pdId)}
+                    className="w-full min-h-11 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-medium text-muted hover:text-primary hover:border-primary transition-colors"
+                  >
+                    <Plus size={16} /> Add exercise
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+
           {isOwner && (
-            <div className="border-t border-border flex items-center justify-between px-4 py-2.5">
-              <button
-                onClick={() => onAddDay()}
-                className="flex items-center gap-1.5 text-xs text-subtle hover:text-primary transition-colors"
-              >
-                <Plus size={12} /> Add day
-              </button>
-              <button
-                onClick={() => onDuplicate()}
-                disabled={duplicatingWeek !== null}
-                className="flex items-center gap-1.5 text-xs text-subtle hover:text-primary transition-colors disabled:opacity-40"
-              >
-                <Copy size={12} />
-                {duplicatingWeek === week ? "Duplicating…" : `Duplicate to Week ${duplicateTargetWeek}`}
+            <div className="border-t border-border p-3">
+              <button type="button" onClick={onAddDay} className="w-full min-h-11 flex items-center justify-center gap-1.5 rounded-xl bg-elevated text-sm font-medium text-fg hover:bg-border transition-colors">
+                <Plus size={16} /> Add day
               </button>
             </div>
           )}
