@@ -13,10 +13,8 @@ const OVERLAYS: [file: string, panelClass: string][] = [
   ["src/components/program/StartWorkoutSheet.tsx", "overlay-sheet"],
   ["src/components/workout/ExerciseSwapSheet.tsx", "overlay-sheet"],
   ["src/components/FailureTechniqueModal.tsx", "overlay-pop"],
-  ["src/components/builder/ProgramEditModal.tsx", "overlay-card"],
-  ["src/components/builder/AddExerciseModal.tsx", "overlay-card"],
-  ["src/components/builder/ExerciseEditModal.tsx", "overlay-card"],
-  ["src/components/builder/DayTypeModal.tsx", "overlay-card"],
+  // Every program-editor sheet goes through EditorSheet.
+  ["src/components/builder/EditorSheet.tsx", "overlay-card"],
 ];
 
 describe("overlay animation", () => {

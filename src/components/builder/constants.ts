@@ -24,4 +24,14 @@ export interface SlotChanges {
   setRepRanges: [number, number][];
   lastSetCount: number;
   lastSetTarget: string;
+  earlySetRpe: [number, number];
+  /** Only for the "rpe" technique; null otherwise. */
+  lastSetRpe: [number, number] | null;
+  alternateIds: [string | null, string | null];
 }
+
+/** RPE targets the editor offers. */
+export const RPE_OPTIONS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+/** What the exercise sheet shows: its form, or a chooser for the exercise or one of its alternates. */
+export type SlotView = "form" | "exercise" | "alternate-0" | "alternate-1";

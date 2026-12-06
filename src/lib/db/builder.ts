@@ -1,8 +1,7 @@
 import { createClient } from "../supabase";
-import type { TablesUpdate } from "../database.types";
-import type { ProgramRow, BuilderProgram, BuilderDay, BuilderExercise } from "../types";
+import type { ProgramRow, BuilderProgram, BuilderDay, BuilderExercise, ExerciseRef } from "../types";
 import { unwrap } from "./result";
-import { setRepRangesFrom, slotSetColumns, type RepRange } from "../set-targets";
+import { setRepRangesFrom } from "../set-targets";
 
 /** Distinct users per program, counted server-side (RLS hides other users' sessions from the client). */
 async function getProgramUserCounts(programIds: string[]): Promise<Record<string, number>> {
@@ -95,28 +94,6 @@ export async function getAllExercises(): Promise<{ id: string; name: string; mus
   }));
 }
 
-export async function updateProgramDayExercise(
-  pdeId: string,
-  fields: {
-    exerciseId?: string;
-    /** Saved together with `lastSetCount`: each set's rep range. */
-    sets?: { setRepRanges: RepRange[]; lastSetCount: number };
-    earlySetRpeMin?: number;
-    earlySetRpeMax?: number;
-    lastSetTarget?: string;
-  }
-): Promise<void> {
-  const sb = createClient();
-  const dbFields: TablesUpdate<"program_day_exercises"> = fields.sets
-    ? slotSetColumns(fields.sets.setRepRanges, fields.sets.lastSetCount)
-    : {};
-  if (fields.exerciseId !== undefined) dbFields.exercise_id = fields.exerciseId;
-  if (fields.earlySetRpeMin !== undefined) dbFields.early_set_rpe_min = fields.earlySetRpeMin;
-  if (fields.earlySetRpeMax !== undefined) dbFields.early_set_rpe_max = fields.earlySetRpeMax;
-  if (fields.lastSetTarget !== undefined) dbFields.last_set_target = fields.lastSetTarget;
-  unwrap("updateProgramDayExercise", await sb.from("program_day_exercises").update(dbFields).eq("id", pdeId));
-}
-
 type RawPDE = {
   id: string;
   position: number;
@@ -131,6 +108,8 @@ type RawPDE = {
   last_set_target: string;
   set_targets: unknown;
   exercises: { id: string; name: string; warmup_protocol: string };
+  alternate_1: ExerciseRef | null;
+  alternate_2: ExerciseRef | null;
 };
 
 export type RawDay = {
@@ -151,7 +130,9 @@ export const BUILDER_DAY_SELECT = `
   program_day_exercises(
     id, position, rep_range_min, rep_range_max, early_set_count, last_set_count,
     early_set_rpe_min, early_set_rpe_max, last_set_rpe_min, last_set_rpe_max, last_set_target, set_targets,
-    exercises!program_day_exercises_exercise_id_fkey(id, name, warmup_protocol)
+    exercises!program_day_exercises_exercise_id_fkey(id, name, warmup_protocol),
+    alternate_1:exercises!program_day_exercises_alternate_1_exercise_id_fkey(id, name),
+    alternate_2:exercises!program_day_exercises_alternate_2_exercise_id_fkey(id, name)
   )
 ` as const;
 
@@ -176,6 +157,7 @@ export function mapRawDay(day: RawDay): BuilderDay {
         lastSetRpeMax: pde.last_set_rpe_max,
         lastSetTarget: pde.last_set_target,
         warmupProtocol: pde.exercises.warmup_protocol,
+        alternates: [pde.alternate_1 ?? null, pde.alternate_2 ?? null],
       })),
   };
 }
@@ -265,6 +247,7 @@ export async function addExerciseToDay(
     lastSetRpeMax: r.last_set_rpe_max,
     lastSetTarget: r.last_set_target,
     warmupProtocol,
+    alternates: [null, null],
   };
 }
 

@@ -5,4 +5,5 @@ export * from "./set-logs";
 export * from "./progress";
 export * from "./builder";
 export * from "./builder-duplicate";
+export * from "./builder-slots";
 export * from "./exercises";

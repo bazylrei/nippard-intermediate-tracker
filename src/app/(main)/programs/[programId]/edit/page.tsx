@@ -6,19 +6,22 @@ import { requireSignedInUser } from "@/lib/require-user";
 import {
   getBuilderProgram, updateProgramDayExercise, updateProgram, toggleProgramPublic,
   getAllExercises, addProgramWeek, addProgramDay, addExerciseToDay, duplicateProgramWeek,
-  deleteProgramDayExercise, deleteProgramDay, deleteProgramWeek,
+  deleteProgramDayExercise, deleteProgramDay, deleteProgramWeek, moveProgramDayExercise, updateProgramDayType,
 } from "@/lib/db";
 import type { BuilderProgram, BuilderExercise } from "@/lib/types";
 import WeekCard from "@/components/builder/WeekCard";
 import ProgramEditorHeader from "@/components/builder/ProgramEditorHeader";
-import DayTypeModal from "@/components/builder/DayTypeModal";
-import AddExerciseModal from "@/components/builder/AddExerciseModal";
-import ExerciseEditModal from "@/components/builder/ExerciseEditModal";
-import ProgramEditModal from "@/components/builder/ProgramEditModal";
+import SlotSheet from "@/components/builder/SlotSheet";
+import DaySheet from "@/components/builder/DaySheet";
+import WeekSheet from "@/components/builder/WeekSheet";
+import ProgramDetailsSheet from "@/components/builder/ProgramDetailsSheet";
 import EditorSkeleton from "@/components/builder/EditorSkeleton";
 import AddWeekButton from "@/components/builder/AddWeekButton";
 import OverlayPresence from "@/components/widgets/OverlayPresence";
 import type { ExerciseInfo, SlotChanges } from "@/components/builder/constants";
+import {
+  addSlot, applySlotChanges, moveSlot, removeDay, removeSlot, removeWeek, setDayType, slotPlace,
+} from "@/components/builder/program-edits";
 import SaveErrorAlert from "@/components/widgets/SaveErrorAlert";
 import { useSaveError } from "@/hooks/useSaveError";
 import { lastWeek, nextDayIndex } from "@/lib/program-structure";
@@ -33,6 +36,15 @@ export default function ProgramEditorPageWrapper() {
   );
 }
 
+/** Which sheet is open. Sheets hold ids, so they always show the latest copy of what they edit. */
+type Sheet =
+  | { kind: "add-slot"; pdId: string }
+  | { kind: "slot"; pdeId: string }
+  | { kind: "add-day"; week: number }
+  | { kind: "day"; pdId: string }
+  | { kind: "week"; week: number }
+  | { kind: "details" };
+
 function ProgramEditorPage() {
   const { programId } = useParams<{ programId: string }>();
   const router = useRouter();
@@ -42,19 +54,11 @@ function ProgramEditorPage() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(new Set([1]));
-
-  // Modals
-  const [editingExercise, setEditingExercise] = useState<BuilderExercise | null>(null);
-  const [editingProgram, setEditingProgram] = useState(false);
-  const [addingDayToWeek, setAddingDayToWeek] = useState<number | null>(null);
-  const [addingExerciseToDayId, setAddingExerciseToDayId] = useState<string | null>(null);
-
-  // Inline confirmations — key format: "week:N", "day:pdId"
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [deletingKey, setDeletingKey] = useState<string | null>(null);
-  const [duplicatingWeek, setDuplicatingWeek] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const saveError = useSaveError();
   const { attempt } = saveError;
+  const close = () => setSheet(null);
+  const edit = (change: (p: BuilderProgram) => BuilderProgram) => setProgram((p) => (p ? change(p) : p));
 
   const load = useCallback(async () => {
     const user = await requireSignedInUser(router);
@@ -81,6 +85,7 @@ function ProgramEditorPage() {
     if (loadedWithoutEditRights) router.replace(programHref(programId));
   }, [loadedWithoutEditRights, programId, router]);
 
+  const expand = (week: number) => setExpandedWeeks((prev) => new Set([...prev, week]));
   function toggleWeek(week: number) {
     setExpandedWeeks((prev) => {
       const next = new Set(prev);
@@ -89,57 +94,52 @@ function ProgramEditorPage() {
     });
   }
 
-  // ── Program actions ──────────────────────────────────────────────────────────
+  // ── Program and weeks ───────────────────────────────────────────────────────
 
   async function handleTogglePublic() {
     if (!program) return;
     const next = !program.isPublic;
-    setProgram((p) => p ? { ...p, isPublic: next } : p);
+    edit((p) => ({ ...p, isPublic: next }));
     const ok = await attempt(() => toggleProgramPublic(program.id, next), "Couldn't change who can see this program. Try again.");
-    if (!ok) setProgram((p) => p ? { ...p, isPublic: !next } : p);
+    if (!ok) edit((p) => ({ ...p, isPublic: !next }));
   }
 
-  // ── Week actions ─────────────────────────────────────────────────────────────
+  async function handleSaveDetails(fields: { name: string; description: string; category: string }) {
+    if (!program) return;
+    if (!(await attempt(() => updateProgram(program.id, fields), "Couldn't save the program details. Try again."))) return;
+    edit((p) => ({ ...p, ...fields }));
+    close();
+  }
 
   async function handleAddWeek() {
     if (!program) return;
     const newTotal = program.totalWeeks + 1;
     if (!(await attempt(() => addProgramWeek(program.id, newTotal), "Couldn't add a week. Try again."))) return;
-    setProgram((p) => p ? { ...p, totalWeeks: newTotal } : p);
-    setExpandedWeeks((prev) => new Set([...prev, newTotal]));
+    edit((p) => ({ ...p, totalWeeks: newTotal }));
+    expand(newTotal);
   }
 
   async function handleDuplicateWeek(week: number) {
-    if (!program || duplicatingWeek !== null) return;
-    setDuplicatingWeek(week);
+    if (!program) return;
     const targetWeek = lastWeek(program) + 1;
     let newDays: BuilderProgram["days"] = [];
     const ok = await attempt(async () => {
       newDays = await duplicateProgramWeek(program.id, week, targetWeek, targetWeek);
-    }, "Couldn't duplicate the week. Try again.");
-    setDuplicatingWeek(null);
+    }, "Couldn't copy the week. Try again.");
     if (!ok) return;
-    setProgram((p) => p ? { ...p, totalWeeks: targetWeek, days: [...p.days, ...newDays] } : p);
-    setExpandedWeeks((prev) => new Set([...prev, targetWeek]));
+    edit((p) => ({ ...p, totalWeeks: targetWeek, days: [...p.days, ...newDays] }));
+    expand(targetWeek);
+    close();
   }
 
   async function handleDeleteWeek(week: number) {
     if (!program) return;
-    setDeletingKey(`week:${week}`);
-    const ok = await attempt(() => deleteProgramWeek(program.id, week), "Couldn't delete the week. Try again.");
-    setDeletingKey(null);
-    setConfirmDelete(null);
-    if (!ok) return;
-    setProgram((p) => {
-      if (!p) return p;
-      const remaining = p.days.filter((d) => d.week !== week);
-      const maxRemaining = remaining.length > 0 ? Math.max(...remaining.map((d) => d.week)) : 0;
-      const newTotal = week === p.totalWeeks ? Math.max(week - 1, maxRemaining) : p.totalWeeks;
-      return { ...p, days: remaining, totalWeeks: newTotal };
-    });
+    if (!(await attempt(() => deleteProgramWeek(program.id, week), "Couldn't delete the week. Try again."))) return;
+    edit((p) => removeWeek(p, week));
+    close();
   }
 
-  // ── Day actions ──────────────────────────────────────────────────────────────
+  // ── Days ────────────────────────────────────────────────────────────────────
 
   async function handleAddDay(week: number, dayType: string) {
     if (!program) return;
@@ -147,175 +147,138 @@ function ProgramEditorPage() {
     const ok = await attempt(async () => {
       newDay = await addProgramDay(program.id, week, nextDayIndex(program.days, week), dayType);
     }, "Couldn't add the day. Try again.");
-    setAddingDayToWeek(null);
     if (!ok || !newDay) return;
-    const added = newDay;
-    setProgram((p) => p ? { ...p, days: [...p.days, added] } : p);
+    const added: BuilderProgram["days"][number] = newDay;
+    edit((p) => ({ ...p, days: [...p.days, added] }));
+    close();
+  }
+
+  async function handleChangeDayType(pdId: string, dayType: string) {
+    if (!(await attempt(() => updateProgramDayType(pdId, dayType), "Couldn't change the day. Try again."))) return;
+    edit((p) => setDayType(p, pdId, dayType));
+    close();
   }
 
   async function handleDeleteDay(pdId: string) {
-    setDeletingKey(`day:${pdId}`);
-    const ok = await attempt(() => deleteProgramDay(pdId), "Couldn't delete the day. Try again.");
-    setDeletingKey(null);
-    setConfirmDelete(null);
-    if (ok) setProgram((p) => p ? { ...p, days: p.days.filter((d) => d.pdId !== pdId) } : p);
+    if (!(await attempt(() => deleteProgramDay(pdId), "Couldn't delete the day. Try again."))) return;
+    edit((p) => removeDay(p, pdId));
+    close();
   }
 
-  // ── Exercise actions ─────────────────────────────────────────────────────────
+  // ── Exercises ───────────────────────────────────────────────────────────────
 
-  async function handleSaveExercise(pdeId: string, changes: SlotChanges) {
-    const { exerciseId, setRepRanges, lastSetCount, lastSetTarget } = changes;
-    const ok = await attempt(() => updateProgramDayExercise(pdeId, {
-      exerciseId,
-      sets: { setRepRanges, lastSetCount },
-      lastSetTarget,
-    }), "Couldn't save the exercise. Try again.");
-    if (!ok) return;
-    const name = allExercises.find((e) => e.id === exerciseId)?.name;
-    setProgram((p) => {
-      if (!p) return p;
-      return {
-        ...p,
-        days: p.days.map((day) => ({
-          ...day,
-          exercises: day.exercises.map((ex) => ex.pdeId === pdeId
-            ? { ...ex, exerciseId, setRepRanges, lastSetCount, lastSetTarget, name: name ?? ex.name }
-            : ex),
-        })),
-      };
-    });
-    setEditingExercise(null);
-  }
-
-  async function handleAddExerciseToDay(pdId: string, exerciseId: string) {
-    if (!program) return;
-    const day = program.days.find((d) => d.pdId === pdId);
-    if (!day) return;
-    const exInfo = allExercises.find((e) => e.id === exerciseId);
-    if (!exInfo) return;
+  /** Adds the exercise, then shows its settings in the same sheet. */
+  async function handleAddSlot(pdId: string, exerciseId: string) {
+    const day = program?.days.find((d) => d.pdId === pdId);
+    const info = allExercises.find((e) => e.id === exerciseId);
+    if (!day || !info) return;
     let created: BuilderExercise | null = null;
     const ok = await attempt(async () => {
-      created = await addExerciseToDay(pdId, exerciseId, exInfo.name, exInfo.warmupProtocol, day.exercises.length);
+      created = await addExerciseToDay(pdId, exerciseId, info.name, info.warmupProtocol, day.exercises.length);
     }, "Couldn't add the exercise. Try again.");
-    setAddingExerciseToDayId(null);
     if (!ok || !created) return;
-    const newEx: BuilderExercise = created;
-    setProgram((p) => {
-      if (!p) return p;
-      return { ...p, days: p.days.map((d) => d.pdId === pdId ? { ...d, exercises: [...d.exercises, newEx] } : d) };
-    });
-    setEditingExercise(newEx);
+    const slot: BuilderExercise = created;
+    edit((p) => addSlot(p, pdId, slot));
+    setSheet({ kind: "slot", pdeId: slot.pdeId });
   }
 
-  /** From the slot editor: closes it once the slot is gone; on failure it stays open, with the error shown. */
-  async function handleRemoveExercise(pdeId: string) {
-    const ok = await attempt(() => deleteProgramDayExercise(pdeId), "Couldn't remove the exercise. Try again.");
+  async function handleSaveSlot(pdeId: string, changes: SlotChanges) {
+    const { exerciseId, setRepRanges, lastSetCount, lastSetTarget, earlySetRpe, lastSetRpe, alternateIds } = changes;
+    const ok = await attempt(() => updateProgramDayExercise(pdeId, {
+      exerciseId, sets: { setRepRanges, lastSetCount }, lastSetTarget, earlySetRpe, lastSetRpe, alternateIds,
+    }), "Couldn't save the exercise. Try again.");
     if (!ok) return;
-    setProgram((p) => {
-      if (!p) return p;
-      return { ...p, days: p.days.map((d) => ({ ...d, exercises: d.exercises.filter((ex) => ex.pdeId !== pdeId) })) };
-    });
-    setEditingExercise(null);
+    edit((p) => applySlotChanges(p, pdeId, changes, allExercises));
+    close();
   }
 
-  // ── Render ───────────────────────────────────────────────────────────────────
+  async function handleMoveSlot(pdeId: string, toIndex: number) {
+    if (!(await attempt(() => moveProgramDayExercise(pdeId, toIndex), "Couldn't move the exercise. Try again."))) return;
+    edit((p) => moveSlot(p, pdeId, toIndex));
+  }
+
+  async function handleRemoveSlot(pdeId: string) {
+    if (!(await attempt(() => deleteProgramDayExercise(pdeId), "Couldn't remove the exercise. Try again."))) return;
+    edit((p) => removeSlot(p, pdeId));
+    close();
+  }
+
+  // ── Render ──────────────────────────────────────────────────────────────────
 
   if (loading) return <EditorSkeleton />;
-
   if (loadFailed) {
     return <div className="max-w-2xl mx-auto p-4 md:p-8 text-center text-subtle py-16">Couldn&apos;t load this program. Check your connection and try again.</div>;
   }
-
-  if (!program) {
-    return <div className="max-w-2xl mx-auto p-4 md:p-8 text-center text-subtle py-16">Program not found.</div>;
-  }
-
+  if (!program) return <div className="max-w-2xl mx-auto p-4 md:p-8 text-center text-subtle py-16">Program not found.</div>;
   if (!isOwner) return <EditorSkeleton />; // on its way to the preview
 
   const maxWeek = lastWeek(program);
   const weeks = maxWeek > 0 ? Array.from({ length: maxWeek }, (_, i) => i + 1) : [];
+  const daysOf = (week: number) => program.days.filter((d) => d.week === week).sort((a, b) => a.dayIndex - b.dayIndex);
+  const slot = sheet?.kind === "slot" ? slotPlace(program, sheet.pdeId) : null;
+  const day = sheet?.kind === "day" ? program.days.find((d) => d.pdId === sheet.pdId) : undefined;
 
   return (
-    <div className="max-w-2xl mx-auto p-4 md:p-8 pb-16 space-y-6">
-
+    <div className="max-w-2xl mx-auto px-4 pt-4 md:p-8 pb-16 space-y-5">
       <ProgramEditorHeader
         program={program}
         isOwner={isOwner}
         onBack={() => router.push(programHref(program.id))}
-        onEdit={() => setEditingProgram(true)}
+        onEdit={() => setSheet({ kind: "details" })}
         onTogglePublic={handleTogglePublic}
       />
 
-      {saveError.message && <SaveErrorAlert message={saveError.message} onDismiss={saveError.clear} />}
+      {/* Pinned above any open sheet, so a failed save is never hidden behind it. */}
+      {saveError.message && (
+        <div className="fixed inset-x-0 top-0 z-[60] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] max-w-2xl mx-auto">
+          <SaveErrorAlert message={saveError.message} onDismiss={saveError.clear} />
+        </div>
+      )}
 
-      {/* Weeks */}
       <div className="space-y-3">
         {weeks.map((week) => (
           <WeekCard
             key={week}
             week={week}
-            days={program.days.filter((d) => d.week === week).sort((a, b) => a.dayIndex - b.dayIndex)}
+            days={daysOf(week)}
             expanded={expandedWeeks.has(week)}
             isOwner={isOwner}
-            confirmDelete={confirmDelete}
-            deletingKey={deletingKey}
-            duplicatingWeek={duplicatingWeek}
-            duplicateTargetWeek={maxWeek + 1}
             onToggle={() => toggleWeek(week)}
-            onAskDelete={setConfirmDelete}
-            onCancelDelete={() => setConfirmDelete(null)}
-            onDeleteWeek={() => handleDeleteWeek(week)}
-            onDeleteDay={handleDeleteDay}
-            onDuplicate={() => handleDuplicateWeek(week)}
-            onEditExercise={setEditingExercise}
-            onAddExercise={setAddingExerciseToDayId}
-            onAddDay={() => setAddingDayToWeek(week)}
+            onWeekActions={() => setSheet({ kind: "week", week })}
+            onDayActions={(d) => setSheet({ kind: "day", pdId: d.pdId })}
+            onEditExercise={(ex) => setSheet({ kind: "slot", pdeId: ex.pdeId })}
+            onAddExercise={(pdId) => setSheet({ kind: "add-slot", pdId })}
+            onAddDay={() => setSheet({ kind: "add-day", week })}
           />
         ))}
-
-
-        {/* Add week */}
-        {isOwner && <AddWeekButton onAdd={handleAddWeek} />}
+        <AddWeekButton onAdd={handleAddWeek} />
       </div>
 
-      {/* ── Modals ── */}
+      {/* One presence for the exercise sheet, so adding flows into its settings without closing. */}
       <OverlayPresence>
-        {editingExercise && (
-          <ExerciseEditModal
-            exercise={editingExercise}
-            allExercises={allExercises}
-            onSave={(changes) => handleSaveExercise(editingExercise.pdeId, changes)}
-            onRemove={() => handleRemoveExercise(editingExercise.pdeId)}
-            onClose={() => setEditingExercise(null)}
-          />
+        {sheet?.kind === "add-slot" ? (
+          <SlotSheet target={{ kind: "add", pdId: sheet.pdId }} allExercises={allExercises} onAdd={handleAddSlot}
+            onSave={handleSaveSlot} onRemove={handleRemoveSlot} onMove={handleMoveSlot} onClose={close} />
+        ) : slot ? (
+          <SlotSheet target={{ kind: "edit", ...slot }} allExercises={allExercises} onAdd={handleAddSlot}
+            onSave={handleSaveSlot} onRemove={handleRemoveSlot} onMove={handleMoveSlot} onClose={close} />
+        ) : null}
+      </OverlayPresence>
+      <OverlayPresence>
+        {sheet?.kind === "add-day" ? (
+          <DaySheet target={{ kind: "add", week: sheet.week }} onAdd={handleAddDay} onChangeType={handleChangeDayType} onDelete={handleDeleteDay} onClose={close} />
+        ) : day ? (
+          <DaySheet target={{ kind: "edit", day }} onAdd={handleAddDay} onChangeType={handleChangeDayType} onDelete={handleDeleteDay} onClose={close} />
+        ) : null}
+      </OverlayPresence>
+      <OverlayPresence>
+        {sheet?.kind === "week" && (
+          <WeekSheet week={sheet.week} dayCount={daysOf(sheet.week).length} duplicateTargetWeek={maxWeek + 1}
+            onDuplicate={() => handleDuplicateWeek(sheet.week)} onDelete={() => handleDeleteWeek(sheet.week)} onClose={close} />
         )}
       </OverlayPresence>
       <OverlayPresence>
-        {addingExerciseToDayId && (
-          <AddExerciseModal
-            allExercises={allExercises}
-            onAdd={(exerciseId) => handleAddExerciseToDay(addingExerciseToDayId, exerciseId)}
-            onClose={() => setAddingExerciseToDayId(null)}
-          />
-        )}
-      </OverlayPresence>
-      <OverlayPresence>
-        {addingDayToWeek !== null && (
-          <DayTypeModal onSelect={(dayType) => handleAddDay(addingDayToWeek, dayType)} onClose={() => setAddingDayToWeek(null)} />
-        )}
-      </OverlayPresence>
-      <OverlayPresence>
-        {editingProgram && (
-          <ProgramEditModal
-            program={program}
-            onSave={async (fields) => {
-              const ok = await attempt(() => updateProgram(program.id, fields), "Couldn't save the program details. Try again.");
-              setEditingProgram(false);
-              if (ok) setProgram((p) => p ? { ...p, ...fields } : p);
-            }}
-            onClose={() => setEditingProgram(false)}
-          />
-        )}
+        {sheet?.kind === "details" && <ProgramDetailsSheet program={program} onSave={handleSaveDetails} onClose={close} />}
       </OverlayPresence>
     </div>
   );
